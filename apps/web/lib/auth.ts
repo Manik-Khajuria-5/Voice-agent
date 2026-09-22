@@ -2,6 +2,7 @@ import { createDb, schema } from "@voice-agent/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
+import { sendEmail } from "./email";
 
 const db = createDb(process.env.DATABASE_URL ?? "");
 
@@ -18,6 +19,25 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,
+    requireEmailVerification: true,
+    sendResetPassword: async ({ user, url }) => {
+      await sendEmail({
+        to: user.email,
+        subject: "Reset your Voice Agent password",
+        text: `Reset your password: ${url}`,
+      });
+    },
+  },
+  emailVerification: {
+    sendOnSignUp: true,
+    autoSignInAfterVerification: true,
+    sendVerificationEmail: async ({ user, url }) => {
+      await sendEmail({
+        to: user.email,
+        subject: "Verify your Voice Agent email",
+        text: `Confirm your email address: ${url}`,
+      });
+    },
   },
   socialProviders: googleProvider(),
   account: {
