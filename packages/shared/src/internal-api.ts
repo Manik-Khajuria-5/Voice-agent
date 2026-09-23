@@ -1,0 +1,23 @@
+import { z } from "zod";
+
+export const turnSchema = z.object({
+  seq: z.number().int().nonnegative(),
+  role: z.enum(["user", "assistant", "system"]),
+  content: z.string(),
+  interrupted: z.boolean().default(false),
+  startedAt: z.iso.datetime(),
+  endedAt: z.iso.datetime().nullable().default(null),
+});
+
+export type Turn = z.infer<typeof turnSchema>;
+
+export const endConversationSchema = z.object({
+  reason: z.string().min(1).max(100),
+});
+
+export type ConversationContext = {
+  conversationId: string;
+  user: { id: string; name: string };
+  memories: string[];
+  recentSummaries: { startedAt: string; title: string | null; summary: string }[];
+};

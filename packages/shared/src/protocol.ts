@@ -1,0 +1,26 @@
+import { z } from "zod";
+
+export const clientEventSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("user_text"), text: z.string().min(1).max(4000) }),
+  z.object({ type: z.literal("interrupt") }),
+  z.object({ type: z.literal("end") }),
+]);
+
+export type ClientEvent = z.infer<typeof clientEventSchema>;
+
+export type AgentEvent =
+  | { type: "ready"; conversationId: string }
+  | { type: "transcript"; role: "user" | "assistant"; seq: number; text: string; final: boolean }
+  | { type: "assistant_delta"; seq: number; text: string }
+  | { type: "assistant_done"; seq: number; text: string; interrupted: boolean }
+  | { type: "error"; message: string }
+  | { type: "ended"; reason: string };
+
+export function parseClientEvent(raw: string): ClientEvent | null {
+  try {
+    const result = clientEventSchema.safeParse(JSON.parse(raw));
+    return result.success ? result.data : null;
+  } catch {
+    return null;
+  }
+}
