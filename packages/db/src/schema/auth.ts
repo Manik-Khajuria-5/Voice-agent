@@ -14,6 +14,8 @@ export const user = pgTable("user", {
   email: text().notNull().unique(),
   emailVerified: boolean().notNull().default(false),
   image: text(),
+  phoneNumber: text().unique(),
+  phoneNumberVerified: boolean(),
   ...timestamps,
 });
 
