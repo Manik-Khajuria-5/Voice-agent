@@ -1,12 +1,11 @@
-import { createDb, schema } from "@voice-agent/db";
+import { schema } from "@voice-agent/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { phoneNumber } from "better-auth/plugins";
+import { db } from "./db";
 import { sendEmail } from "./email";
 import { sendSms } from "./sms";
-
-const db = createDb(process.env.DATABASE_URL ?? "");
 
 function googleProvider() {
   const clientId = process.env.GOOGLE_CLIENT_ID;
