@@ -9,6 +9,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "@voice-agent/shared": "workspace:*",
     "ws": "^8.23.1"
   },
