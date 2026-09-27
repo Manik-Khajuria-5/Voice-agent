@@ -12,7 +12,8 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "db:generate": "pnpm --filter @voice-agent/db generate",
-    "db:migrate": "pnpm --filter @voice-agent/db migrate"
+    "db:migrate": "pnpm --filter @voice-agent/db migrate",
+    "test": "pnpm -r test"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
