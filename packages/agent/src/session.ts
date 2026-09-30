@@ -29,7 +29,7 @@ export class Session {
       this.queue = this.queue.then(() => this.handle(event));
     });
     this.socket.on("close", () => void this.end("client_disconnected"));
-    this.send({ type: "ready", conversationId: conversation.conversationId });
+    this.send({ type: "ready", conversationId: conversation.conversationId, audio: null });
   }
 
   private async handle(event: ClientEvent) {

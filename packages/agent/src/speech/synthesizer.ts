@@ -14,6 +14,7 @@ export interface SpeechStream {
 
 export interface SpeechSynthesizer {
   readonly sampleRate: number;
+  readonly bytesPerSecond: number;
   start(): SpeechStream;
   close(): void;
 }
@@ -58,12 +59,14 @@ export function toWordTimings(timestamps: {
 
 export class CartesiaSynthesizer implements SpeechSynthesizer {
   readonly sampleRate: number;
+  readonly bytesPerSecond: number;
   private socket: WebSocket | null = null;
   private readonly outbox: string[] = [];
   private readonly contexts = new Map<string, ContextState>();
 
   constructor(private readonly options: CartesiaOptions) {
     this.sampleRate = options.sampleRate ?? 24000;
+    this.bytesPerSecond = this.sampleRate * (options.encoding === "pcm_mulaw" ? 1 : 2);
   }
 
   start(): SpeechStream {

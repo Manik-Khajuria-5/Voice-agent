@@ -8,8 +8,12 @@ export const clientEventSchema = z.discriminatedUnion("type", [
 
 export type ClientEvent = z.infer<typeof clientEventSchema>;
 
+export type AudioFormat = { inputSampleRate: number; outputSampleRate: number };
+
 export type AgentEvent =
-  | { type: "ready"; conversationId: string }
+  | { type: "ready"; conversationId: string; audio: AudioFormat | null }
+  | { type: "user_partial"; text: string }
+  | { type: "audio_clear" }
   | { type: "transcript"; role: "user" | "assistant"; seq: number; text: string; final: boolean }
   | { type: "assistant_delta"; seq: number; text: string }
   | { type: "assistant_done"; seq: number; text: string; interrupted: boolean }
