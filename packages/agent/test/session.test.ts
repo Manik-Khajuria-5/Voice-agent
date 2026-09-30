@@ -52,6 +52,7 @@ const server = createAgentServer(
     backendUrl: "http://backend",
     tokenSecret: undefined,
     sandboxSession: { token: "tok", conversationId: "c1", userId: "u1" },
+    voice: undefined,
   },
   (socket, _claims, token) => {
     const backend = new BackendClient({

@@ -1,40 +1,101 @@
-import { type AgentEvent, type ClientEvent, parseClientEvent } from "@voice-agent/shared";
-import type { WebSocket } from "ws";
+import { type AgentEvent, parseClientEvent } from "@voice-agent/shared";
+import type { RawData, WebSocket } from "ws";
 import type { BackendClient } from "./backend-client";
 import { ContextManager } from "./context-manager";
-import type { ReplyStream, Responder } from "./responder";
+import type { Responder } from "./responder";
+import { PlaybackTracker } from "./speech/playback-tracker";
+import type { RecognizerFactory, SpeechRecognizer } from "./speech/recognizer";
+import { SentenceChunker } from "./speech/sentence-chunker";
+import type { SpeechStream, SpeechSynthesizer } from "./speech/synthesizer";
+
+export type VoiceServices = {
+  inputSampleRate: number;
+  createRecognizer: RecognizerFactory;
+  createSynthesizer: () => SpeechSynthesizer;
+};
+
+type ActiveReply = { cancel: () => void };
+
+const bargeInWords = 2;
+
+function toBuffer(data: RawData): Buffer {
+  if (Buffer.isBuffer(data)) return data;
+  if (Array.isArray(data)) return Buffer.concat(data);
+  return Buffer.from(data);
+}
 
 export class Session {
   private context: ContextManager | null = null;
-  private current: ReplyStream | null = null;
+  private active: ActiveReply | null = null;
   private queue: Promise<void> = Promise.resolve();
   private ended = false;
+  private recognizer: SpeechRecognizer | null = null;
+  private readonly synthesizer: SpeechSynthesizer | null;
+  private voiceMode = false;
 
   constructor(
     private readonly socket: WebSocket,
     private readonly backend: BackendClient,
     private readonly responder: Responder,
-  ) {}
+    private readonly voice?: VoiceServices,
+  ) {
+    this.synthesizer = voice?.createSynthesizer() ?? null;
+  }
 
   async start() {
     const conversation = await this.backend.getContext();
     this.context = new ContextManager(conversation);
-    this.socket.on("message", (data) => {
-      const event = parseClientEvent(data.toString());
-      if (!event) {
-        this.send({ type: "error", message: "invalid event" });
+    this.socket.on("message", (data, isBinary) => {
+      if (isBinary) {
+        this.onAudio(toBuffer(data));
         return;
       }
-      if (event.type !== "end") this.current?.abort();
-      this.queue = this.queue.then(() => this.handle(event));
+      const event = parseClientEvent(data.toString());
+      if (!event) this.send({ type: "error", message: "invalid event" });
+      else if (event.type === "interrupt") this.interrupt();
+      else if (event.type === "end") this.enqueue(() => this.end("user_ended"));
+      else this.submitUserText(event.text);
     });
     this.socket.on("close", () => void this.end("client_disconnected"));
-    this.send({ type: "ready", conversationId: conversation.conversationId, audio: null });
+    const audio =
+      this.voice && this.synthesizer
+        ? {
+            inputSampleRate: this.voice.inputSampleRate,
+            outputSampleRate: this.synthesizer.sampleRate,
+          }
+        : null;
+    this.send({ type: "ready", conversationId: conversation.conversationId, audio });
   }
 
-  private async handle(event: ClientEvent) {
-    if (event.type === "end") await this.end("user_ended");
-    if (event.type === "user_text") await this.onUserText(event.text);
+  private enqueue(task: () => Promise<void>) {
+    this.queue = this.queue.then(task);
+  }
+
+  private interrupt() {
+    const active = this.active;
+    this.active = null;
+    active?.cancel();
+  }
+
+  private submitUserText(text: string) {
+    this.interrupt();
+    this.enqueue(() => this.onUserText(text));
+  }
+
+  private onAudio(audio: Buffer) {
+    if (!this.voice || this.ended) return;
+    this.voiceMode = true;
+    this.recognizer ??= this.voice.createRecognizer({
+      onPartial: (text) => this.onPartial(text),
+      onUtterance: (text) => this.submitUserText(text),
+      onError: (error) => console.error("speech recognition failed:", error),
+    });
+    this.recognizer.send(audio);
+  }
+
+  private onPartial(text: string) {
+    this.send({ type: "user_partial", text });
+    if (this.active && text.split(/\s+/).length >= bargeInWords) this.interrupt();
   }
 
   private async onUserText(text: string) {
@@ -50,34 +111,87 @@ export class Session {
     const startedAt = new Date();
     const seq = context.reserveSeq();
     const stream = this.responder.reply(context.systemPrompt(), context.messages());
-    this.current = stream;
-    stream.onText((delta) => this.send({ type: "assistant_delta", seq, text: delta }));
+    const speech = this.voiceMode && this.synthesizer ? this.synthesizer.start() : null;
+    const playback = new PlaybackTracker(this.synthesizer?.bytesPerSecond ?? 1);
+    const chunker = new SentenceChunker();
+    let cancelled = false;
+    let stopWaiting = () => {};
+    const reply: ActiveReply = {
+      cancel: () => {
+        cancelled = true;
+        stream.abort();
+        speech?.cancel();
+        if (playback.started) this.send({ type: "audio_clear" });
+        stopWaiting();
+      },
+    };
+    this.active = reply;
+    stream.onText((delta) => {
+      this.send({ type: "assistant_delta", seq, text: delta });
+      if (speech && !cancelled) for (const sentence of chunker.push(delta)) speech.push(sentence);
+    });
+    speech?.onAudio((pcm) => {
+      if (cancelled) return;
+      playback.addAudio(pcm.length);
+      if (this.socket.readyState === this.socket.OPEN) this.socket.send(pcm);
+    });
+    speech?.onWords((words) => playback.addWords(words));
+
     try {
-      const reply = await stream.done;
-      if (reply.text.length === 0) return;
-      const turn = context.addTurn("assistant", reply.text, {
-        interrupted: reply.interrupted,
-        startedAt,
-      });
+      const result = await stream.done;
+      let text = result.text;
+      let interrupted = result.interrupted || cancelled;
+      if (speech) {
+        await this.finishSpeech(speech, chunker, () => cancelled);
+        if (!cancelled) {
+          await new Promise<void>((resolve) => {
+            const timer = setTimeout(resolve, playback.remainingMs());
+            stopWaiting = () => {
+              clearTimeout(timer);
+              resolve();
+            };
+          });
+        }
+        interrupted = cancelled;
+        if (cancelled) text = playback.spokenText(result.text);
+      }
+      if (text.length === 0) return;
+      const turn = context.addTurn("assistant", text, { interrupted, startedAt });
       this.backend.saveTurn(turn);
-      this.send({
-        type: "assistant_done",
-        seq: turn.seq,
-        text: reply.text,
-        interrupted: reply.interrupted,
-      });
+      this.send({ type: "assistant_done", seq: turn.seq, text, interrupted });
     } catch (error) {
+      speech?.cancel();
       console.error("reply failed:", error);
       this.send({ type: "error", message: "The assistant could not reply. Please try again." });
     } finally {
-      if (this.current === stream) this.current = null;
+      if (this.active === reply) this.active = null;
+    }
+  }
+
+  private async finishSpeech(
+    speech: SpeechStream,
+    chunker: SentenceChunker,
+    isCancelled: () => boolean,
+  ) {
+    if (!isCancelled()) {
+      const rest = chunker.flush();
+      if (rest) speech.push(rest);
+      speech.finish();
+    }
+    try {
+      await speech.done;
+    } catch (error) {
+      console.error("speech synthesis failed:", error);
+      this.send({ type: "error", message: "Voice output failed for this reply." });
     }
   }
 
   private async end(reason: string) {
     if (this.ended) return;
     this.ended = true;
-    this.current?.abort();
+    this.interrupt();
+    this.recognizer?.close();
+    this.synthesizer?.close();
     try {
       await this.backend.end(reason);
     } catch (error) {

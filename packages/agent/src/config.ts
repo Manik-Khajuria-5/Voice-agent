@@ -3,7 +3,28 @@ export type AgentConfig = {
   backendUrl: string;
   tokenSecret: string | undefined;
   sandboxSession: { token: string; conversationId: string; userId: string } | undefined;
+  voice: VoiceConfig | undefined;
 };
+
+export type VoiceConfig = {
+  deepgramApiKey: string;
+  deepgramModel: string | undefined;
+  cartesiaApiKey: string;
+  cartesiaVoiceId: string;
+  cartesiaModel: string | undefined;
+};
+
+function loadVoiceConfig(env: NodeJS.ProcessEnv): VoiceConfig | undefined {
+  const { DEEPGRAM_API_KEY, CARTESIA_API_KEY, CARTESIA_VOICE_ID } = env;
+  if (!DEEPGRAM_API_KEY || !CARTESIA_API_KEY || !CARTESIA_VOICE_ID) return undefined;
+  return {
+    deepgramApiKey: DEEPGRAM_API_KEY,
+    deepgramModel: env.DEEPGRAM_MODEL,
+    cartesiaApiKey: CARTESIA_API_KEY,
+    cartesiaVoiceId: CARTESIA_VOICE_ID,
+    cartesiaModel: env.CARTESIA_MODEL,
+  };
+}
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AgentConfig {
   const sandboxToken = env.AGENT_SESSION_TOKEN;
@@ -24,5 +45,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AgentConfig {
     backendUrl: env.BACKEND_URL ?? "http://localhost:3000",
     tokenSecret,
     sandboxSession,
+    voice: loadVoiceConfig(env),
   };
 }
