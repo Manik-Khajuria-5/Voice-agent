@@ -6,7 +6,9 @@
     "dev": "tsx watch --env-file-if-exists=../../.env src/main.ts",
     "start": "tsx src/main.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build": "node scripts/bundle.mjs",
+    "template:build": "node scripts/bundle.mjs && tsx --env-file-if-exists=../../.env e2b/build.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
@@ -16,6 +18,8 @@
   "devDependencies": {
     "@types/node": "^26.6.11",
     "@types/ws": "^8.18.2",
+    "e2b": "^2.67.1",
+    "esbuild": "^0.28.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
