@@ -15,11 +15,18 @@ export type TranscriptEntry = {
 };
 
 type Connection = {
+  conversationId: string;
   socket: WebSocket;
   player: AudioPlayer;
   microphone: Microphone | null;
   audio: AudioFormat | null;
 };
+
+const endUrl = (conversationId: string) => `/api/conversations/${conversationId}/end`;
+
+function notifyEnded(conversationId: string) {
+  void fetch(endUrl(conversationId), { method: "POST", keepalive: true }).catch(() => {});
+}
 
 export function useVoiceConversation() {
   const [status, setStatus] = useState<CallStatus>("idle");
@@ -44,6 +51,7 @@ export function useVoiceConversation() {
     setStatus("idle");
     setPartial("");
     if (!active) return;
+    notifyEnded(active.conversationId);
     if (active.socket.readyState <= WebSocket.OPEN) active.socket.close();
     await active.microphone?.stop();
     await active.player.close();
@@ -103,10 +111,19 @@ export function useVoiceConversation() {
     try {
       const response = await fetch("/api/conversations", { method: "POST" });
       if (!response.ok) throw new Error("Could not start a conversation.");
-      const { wsUrl } = (await response.json()) as { wsUrl: string };
+      const { conversationId, wsUrl } = (await response.json()) as {
+        conversationId: string;
+        wsUrl: string;
+      };
       const socket = new WebSocket(wsUrl);
       socket.binaryType = "arraybuffer";
-      const active: Connection = { socket, player, microphone: null, audio: null };
+      const active: Connection = {
+        conversationId,
+        socket,
+        player,
+        microphone: null,
+        audio: null,
+      };
       connection.current = active;
       socket.onmessage = (message) => {
         if (message.data instanceof ArrayBuffer) {
@@ -141,7 +158,17 @@ export function useVoiceConversation() {
     }
   }, [cleanUp]);
 
-  useEffect(() => () => void cleanUp(), [cleanUp]);
+  useEffect(() => {
+    const onPageHide = () => {
+      const active = connection.current;
+      if (active) navigator.sendBeacon(endUrl(active.conversationId));
+    };
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      void cleanUp();
+    };
+  }, [cleanUp]);
 
   return { status, entries, partial, error, start, end };
 }
