@@ -1,9 +1,7 @@
-import { schema } from "@voice-agent/db";
 import { endConversationSchema } from "@voice-agent/shared";
-import { eq, sql } from "drizzle-orm";
-import { NextResponse } from "next/server";
-import { db } from "@/lib/db";
+import { after, NextResponse } from "next/server";
 import { authenticateAgent, badRequest, unauthorized } from "@/lib/internal-auth";
+import { endConversation } from "@/lib/orchestrator";
 
 export async function POST(request: Request) {
   const claims = await authenticateAgent(request);
@@ -12,15 +10,6 @@ export async function POST(request: Request) {
   const parsed = endConversationSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return badRequest(parsed.error.issues);
 
-  await db
-    .update(schema.conversations)
-    .set({
-      status: "ended",
-      endReason: parsed.data.reason,
-      endedAt: new Date(),
-      durationSec: sql`extract(epoch from now() - ${schema.conversations.startedAt})::int`,
-    })
-    .where(eq(schema.conversations.id, claims.conversationId));
-
+  after(() => endConversation(claims.conversationId, parsed.data.reason));
   return NextResponse.json({ ok: true });
 }
