@@ -48,6 +48,16 @@ export class BackendClient {
     await this.withRetry(() => this.request("POST", "/api/internal/end", { reason }));
   }
 
+  startHeartbeat(intervalMs = 30_000): () => void {
+    const timer = setInterval(() => {
+      this.request("POST", "/api/internal/heartbeat").catch((error) => {
+        console.error("heartbeat failed:", error);
+      });
+    }, intervalMs);
+    timer.unref?.();
+    return () => clearInterval(timer);
+  }
+
   get pendingTurns(): number {
     return this.queue.length;
   }

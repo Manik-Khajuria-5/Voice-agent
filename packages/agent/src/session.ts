@@ -32,6 +32,7 @@ export class Session {
   private recognizer: SpeechRecognizer | null = null;
   private readonly synthesizer: SpeechSynthesizer | null;
   private voiceMode = false;
+  private stopHeartbeat: (() => void) | null = null;
 
   constructor(
     private readonly socket: WebSocket,
@@ -45,6 +46,7 @@ export class Session {
   async start() {
     const conversation = await this.backend.getContext();
     this.context = new ContextManager(conversation);
+    this.stopHeartbeat = this.backend.startHeartbeat();
     this.socket.on("message", (data, isBinary) => {
       if (isBinary) {
         this.onAudio(toBuffer(data));
@@ -189,6 +191,7 @@ export class Session {
   private async end(reason: string) {
     if (this.ended) return;
     this.ended = true;
+    this.stopHeartbeat?.();
     this.interrupt();
     this.recognizer?.close();
     this.synthesizer?.close();

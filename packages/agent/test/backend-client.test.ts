@@ -62,4 +62,17 @@ describe("BackendClient", () => {
     await backend.end("user_ended");
     expect(calls.map((call) => call.path)).toEqual(["/api/internal/turns", "/api/internal/end"]);
   });
+
+  it("sends heartbeats until stopped", async () => {
+    const calls: { path: string; body: unknown }[] = [];
+    const backend = client([], calls);
+    const stop = backend.startHeartbeat(5);
+    await new Promise((resolve) => setTimeout(resolve, 18));
+    stop();
+    const sent = calls.length;
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(sent).toBeGreaterThanOrEqual(2);
+    expect(calls.length).toBe(sent);
+    expect(new Set(calls.map((call) => call.path))).toEqual(new Set(["/api/internal/heartbeat"]));
+  });
 });
