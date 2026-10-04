@@ -1,0 +1,39 @@
+name: E2B template
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - packages/agent/**
+      - packages/shared/**
+      - pnpm-lock.yaml
+      - .github/workflows/e2b-template.yml
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Template to rebuild
+        type: choice
+        options: [dev, prod]
+        default: prod
+
+concurrency:
+  group: e2b-template-${{ github.event.inputs.environment || 'dev' }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      E2B_API_KEY: ${{ secrets.E2B_API_KEY }}
+      E2B_TEMPLATE: voice-agent-${{ github.event.inputs.environment || 'dev' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @voice-agent/agent test
+      - run: pnpm template:build
