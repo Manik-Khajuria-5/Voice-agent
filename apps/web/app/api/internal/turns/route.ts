@@ -1,6 +1,5 @@
-import { schema } from "@voice-agent/db";
+import { eq, schema } from "@voice-agent/db";
 import { turnSchema } from "@voice-agent/shared";
-import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { authenticateAgent, badRequest, unauthorized } from "@/lib/internal-auth";

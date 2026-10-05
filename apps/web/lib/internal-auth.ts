@@ -1,6 +1,5 @@
-import { schema } from "@voice-agent/db";
+import { and, eq, inArray, schema } from "@voice-agent/db";
 import { type AgentTokenClaims, verifyAgentToken } from "@voice-agent/shared";
-import { and, eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "./db";
 

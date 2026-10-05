@@ -1,5 +1,4 @@
-import { schema } from "@voice-agent/db";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, schema } from "@voice-agent/db";
 import { db } from "./db";
 
 export function listConversations(userId: string, limit = 50) {

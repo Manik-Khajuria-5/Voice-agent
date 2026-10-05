@@ -1,9 +1,9 @@
-import { schema } from "@voice-agent/db";
+import { and, eq, inArray, schema, sql } from "@voice-agent/db";
 import { signAgentToken } from "@voice-agent/shared";
-import { and, eq, inArray, sql } from "drizzle-orm";
 import { Sandbox } from "e2b";
 import { db } from "./db";
 import { agentTokenSecret } from "./internal-auth";
+import { emitConversationEnded } from "./jobs/client";
 
 type Channel = (typeof schema.conversationChannel.enumValues)[number];
 
@@ -112,7 +112,7 @@ export async function endConversation(conversationId: string, reason: string) {
     .limit(1);
   if (!conversation) return;
 
-  await db
+  const ended = await db
     .update(schema.conversations)
     .set({
       status: "ended",
@@ -125,7 +125,9 @@ export async function endConversation(conversationId: string, reason: string) {
         eq(schema.conversations.id, conversationId),
         inArray(schema.conversations.status, ["starting", "active"]),
       ),
-    );
+    )
+    .returning({ id: schema.conversations.id });
 
   if (conversation.sandboxId) await killSandbox(conversation.sandboxId);
+  if (ended.length > 0) await emitConversationEnded(conversationId);
 }

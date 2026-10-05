@@ -9,15 +9,17 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "@voice-agent/db": "workspace:*",
     "@voice-agent/shared": "workspace:*",
     "better-auth": "^1.7.29",
-    "drizzle-orm": "^0.45.4",
     "e2b": "^2.67.1",
+    "inngest": "^4.27.0",
     "next": "16.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "resend": "^6.42.0"
+    "resend": "^6.42.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
