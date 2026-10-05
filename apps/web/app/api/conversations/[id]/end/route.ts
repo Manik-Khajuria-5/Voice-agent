@@ -5,15 +5,14 @@ import { after, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { endConversation } from "@/lib/orchestrator";
-
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { isUuid } from "@/lib/uuid";
 
 export async function POST(_request: Request, context: { params: Promise<{ id: string }> }) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   const { id } = await context.params;
-  if (!uuidPattern.test(id)) {
+  if (!isUuid(id)) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   }
 
