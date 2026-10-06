@@ -15,6 +15,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           <Link href="/history" className="text-zinc-400 hover:text-zinc-200">
             History
           </Link>
+          <Link href="/settings" className="text-zinc-400 hover:text-zinc-200">
+            Settings
+          </Link>
         </nav>
         <div className="flex items-center gap-4">
           <span className="text-sm text-zinc-400">{user.email}</span>
