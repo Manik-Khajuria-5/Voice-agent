@@ -1,8 +1,8 @@
 import { type AgentEvent, parseClientEvent } from "@voice-agent/shared";
-import type { RawData, WebSocket } from "ws";
+import type { RawData } from "ws";
 import type { BackendClient } from "./backend-client";
 import { ContextManager } from "./context-manager";
-import type { Responder } from "./responder";
+import type { ReplyStream, Responder } from "./responder";
 import { PlaybackTracker } from "./speech/playback-tracker";
 import type { RecognizerFactory, SpeechRecognizer } from "./speech/recognizer";
 import { SentenceChunker } from "./speech/sentence-chunker";
@@ -14,9 +14,29 @@ export type VoiceServices = {
   createSynthesizer: () => SpeechSynthesizer;
 };
 
+export interface SessionSocket {
+  readonly readyState: number;
+  readonly OPEN: number;
+  send(data: string | Buffer): void;
+  close(): void;
+  on(event: "message", listener: (data: RawData, isBinary: boolean) => void): unknown;
+  on(event: "close", listener: () => void): unknown;
+}
+
+export type SessionOptions = { greeting?: (name: string) => string };
+
 type ActiveReply = { cancel: () => void };
 
 const bargeInWords = 2;
+
+function staticReply(text: string): ReplyStream {
+  const handlers: ((delta: string) => void)[] = [];
+  const done = Promise.resolve().then(() => {
+    for (const handler of handlers) handler(text);
+    return { text, interrupted: false };
+  });
+  return { onText: (handler) => handlers.push(handler), done, abort: () => {} };
+}
 
 function toBuffer(data: RawData): Buffer {
   if (Buffer.isBuffer(data)) return data;
@@ -35,10 +55,11 @@ export class Session {
   private stopHeartbeat: (() => void) | null = null;
 
   constructor(
-    private readonly socket: WebSocket,
+    private readonly socket: SessionSocket,
     private readonly backend: BackendClient,
     private readonly responder: Responder,
     private readonly voice?: VoiceServices,
+    private readonly options: SessionOptions = {},
   ) {
     this.synthesizer = voice?.createSynthesizer() ?? null;
   }
@@ -67,6 +88,12 @@ export class Session {
           }
         : null;
     this.send({ type: "ready", conversationId: conversation.conversationId, audio });
+    const greeting = this.options.greeting?.(conversation.user.name);
+    if (greeting && this.synthesizer) {
+      this.voiceMode = true;
+      const context = this.context;
+      this.enqueue(() => this.respond(context, staticReply(greeting)));
+    }
   }
 
   private enqueue(task: () => Promise<void>) {
@@ -109,10 +136,10 @@ export class Session {
     await this.respond(context);
   }
 
-  private async respond(context: ContextManager) {
+  private async respond(context: ContextManager, preset?: ReplyStream) {
     const startedAt = new Date();
     const seq = context.reserveSeq();
-    const stream = this.responder.reply(context.systemPrompt(), context.messages());
+    const stream = preset ?? this.responder.reply(context.systemPrompt(), context.messages());
     const speech = this.voiceMode && this.synthesizer ? this.synthesizer.start() : null;
     const playback = new PlaybackTracker(this.synthesizer?.bytesPerSecond ?? 1);
     const chunker = new SentenceChunker();
