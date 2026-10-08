@@ -68,10 +68,14 @@ async function launchSandbox(conversationId: string, userId: string, token: stri
   }
 }
 
-export async function startConversation(userId: string, channel: Channel) {
+export async function startConversation(
+  userId: string,
+  channel: Channel,
+  details: { twilioCallSid?: string } = {},
+) {
   const [conversation] = await db
     .insert(schema.conversations)
-    .values({ userId, channel })
+    .values({ userId, channel, twilioCallSid: details.twilioCallSid })
     .returning({ id: schema.conversations.id });
   if (!conversation) throw new Error("Failed to create conversation");
   const conversationId = conversation.id;
@@ -86,7 +90,7 @@ export async function startConversation(userId: string, channel: Channel) {
       .set({ status: "active", sandboxId, lastHeartbeatAt: new Date() })
       .where(eq(schema.conversations.id, conversationId));
     const wsUrl = `${agentUrl}/web?token=${encodeURIComponent(token)}`;
-    return { conversationId, token, wsUrl };
+    return { conversationId, token, wsUrl, streamUrl: `${agentUrl}/twilio` };
   } catch (error) {
     await db
       .update(schema.conversations)
