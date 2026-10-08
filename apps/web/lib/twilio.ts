@@ -43,3 +43,32 @@ export function sayTwiml(message: string) {
 export function twimlResponse(twiml: string) {
   return new Response(twiml, { headers: { "content-type": "text/xml" } });
 }
+
+export async function createCall(options: { to: string; twiml: string; statusCallback: string }) {
+  const accountSid = process.env.TWILIO_ACCOUNT_SID;
+  const authToken = process.env.TWILIO_AUTH_TOKEN;
+  const from = process.env.TWILIO_PHONE_NUMBER;
+  if (!accountSid || !authToken || !from) throw new Error("Twilio is not configured");
+  const response = await fetch(
+    `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Calls.json`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${accountSid}:${authToken}`).toString("base64")}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({
+        To: options.to,
+        From: from,
+        Twiml: options.twiml,
+        StatusCallback: options.statusCallback,
+        StatusCallbackEvent: "completed",
+      }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to place call: ${response.status} ${await response.text()}`);
+  }
+  const call = (await response.json()) as { sid: string };
+  return call.sid;
+}

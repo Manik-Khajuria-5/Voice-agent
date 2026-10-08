@@ -1,6 +1,10 @@
+import { CallMeButton } from "@/components/call-me-button";
 import { TalkPanel } from "@/components/talk-panel";
+import { requireSession } from "@/lib/session";
 
-export default function HomePage() {
+export default async function HomePage() {
+  const { user } = await requireSession();
+  const phone = user.phoneNumberVerified ? user.phoneNumber : null;
   return (
     <main className="mx-auto flex max-w-xl flex-col items-center gap-10 px-6 py-16 text-center">
       <div className="space-y-2">
@@ -10,6 +14,7 @@ export default function HomePage() {
         </p>
       </div>
       <TalkPanel />
+      {phone && <CallMeButton phoneNumber={phone} />}
     </main>
   );
 }
