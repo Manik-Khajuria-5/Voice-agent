@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
   index,
@@ -9,6 +10,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  vector,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth";
 
@@ -38,6 +40,7 @@ export const conversations = pgTable(
     twilioCallSid: text().unique(),
     title: text(),
     summary: text(),
+    topics: text().array().notNull().default(sql`'{}'::text[]`),
     endReason: text(),
     durationSec: integer(),
     lastHeartbeatAt: timestamp({ withTimezone: true }),
@@ -96,4 +99,32 @@ export const usageEvents = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index().on(table.conversationId)],
+);
+
+export const chunkKind = pgEnum("chunk_kind", ["transcript", "summary"]);
+
+export const embeddingDimensions = 1024;
+
+export const messageChunks = pgTable(
+  "message_chunks",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    conversationId: uuid()
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    kind: chunkKind().notNull(),
+    content: text().notNull(),
+    embedding: vector({ dimensions: embeddingDimensions }).notNull(),
+    conversationStartedAt: timestamp({ withTimezone: true }).notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index().on(table.userId, table.conversationStartedAt),
+    index().on(table.conversationId),
+    index("message_chunks_embedding_idx").using("hnsw", table.embedding.op("vector_cosine_ops")),
+    index("message_chunks_content_idx").using("gin", sql`to_tsvector('english', ${table.content})`),
+  ],
 );
