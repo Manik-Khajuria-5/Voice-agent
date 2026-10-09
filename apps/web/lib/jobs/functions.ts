@@ -1,4 +1,5 @@
 import { conversationEndedData, conversationEndedEvent, inngest } from "./client";
+import { indexConversation } from "./indexing";
 import { applyMemoryOperations, extractMemoryOperations, loadMemories } from "./memories";
 import { saveSummary, summarizeTranscript } from "./summarize";
 import { loadTranscript } from "./transcript";
@@ -17,6 +18,13 @@ export const processEndedConversation = inngest.createFunction(
 
     const summary = await step.run("summarize", () => summarizeTranscript(transcript.text));
     await step.run("save-summary", () => saveSummary(conversationId, summary));
+    const chunks = await step.run("index-conversation", () =>
+      indexConversation(
+        { ...transcript.conversation, startedAt: new Date(transcript.conversation.startedAt) },
+        transcript.messages,
+        summary,
+      ),
+    );
 
     const userId = transcript.conversation.userId;
     const existing = await step.run("load-memories", () => loadMemories(userId));
@@ -26,7 +34,7 @@ export const processEndedConversation = inngest.createFunction(
     const memories = await step.run("apply-memories", () =>
       applyMemoryOperations(userId, conversationId, existing, operations),
     );
-    return { summarized: true, memories };
+    return { summarized: true, chunks, memories };
   },
 );
 
