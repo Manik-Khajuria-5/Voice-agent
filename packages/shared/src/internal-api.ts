@@ -21,3 +21,19 @@ export type ConversationContext = {
   memories: string[];
   recentSummaries: { startedAt: string; title: string | null; summary: string }[];
 };
+
+export const searchRequestSchema = z.object({
+  query: z.string().trim().min(1).max(500),
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+});
+
+export type SearchRequest = z.infer<typeof searchRequestSchema>;
+
+export type SearchResult = {
+  conversationId: string;
+  startedAt: string;
+  title: string | null;
+  content: string;
+  score: number;
+};

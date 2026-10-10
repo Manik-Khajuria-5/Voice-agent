@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { turnSchema } from "../src/internal-api";
+import { searchRequestSchema, turnSchema } from "../src/internal-api";
 import { parseClientEvent } from "../src/protocol";
 
 describe("parseClientEvent", () => {
@@ -38,5 +38,18 @@ describe("turnSchema", () => {
         startedAt: "2026-12-07T10:00:00Z",
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("searchRequestSchema", () => {
+  it("accepts a query with an optional date range", () => {
+    expect(
+      searchRequestSchema.parse({ query: " the book I mentioned ", from: "2026-09-01" }),
+    ).toEqual({ query: "the book I mentioned", from: "2026-09-01" });
+  });
+
+  it("rejects an empty query and a malformed date", () => {
+    expect(searchRequestSchema.safeParse({ query: "  " }).success).toBe(false);
+    expect(searchRequestSchema.safeParse({ query: "book", to: "last week" }).success).toBe(false);
   });
 });
