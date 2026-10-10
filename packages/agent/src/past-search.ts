@@ -1,0 +1,66 @@
+import type Anthropic from "@anthropic-ai/sdk";
+import { type SearchRequest, type SearchResult, searchRequestSchema } from "@voice-agent/shared";
+
+export type AgentTool = {
+  definition: Anthropic.Tool;
+  filler: string;
+  run: (input: unknown) => Promise<string>;
+};
+
+export type SearchBackend = { search: (request: SearchRequest) => Promise<SearchResult[]> };
+
+const definition: Anthropic.Tool = {
+  name: "search_past_conversations",
+  description:
+    "Search the transcripts of the user's earlier conversations with you. Use it when the user refers to something they told you before that is not already in your context. Returns short excerpts with dates.",
+  eager_input_streaming: true,
+  input_schema: {
+    type: "object",
+    properties: {
+      query: { type: "string", description: "What to look for, in plain words." },
+      from: { type: "string", description: "Optional earliest date, as YYYY-MM-DD." },
+      to: { type: "string", description: "Optional latest date, as YYYY-MM-DD." },
+    },
+    required: ["query"],
+  },
+};
+
+export function formatResults(results: SearchResult[]): string {
+  if (results.length === 0) return "No matching past conversations were found.";
+  return results
+    .map(
+      (result) =>
+        `[${result.startedAt.slice(0, 10)}${result.title ? `, ${result.title}` : ""}]\n${result.content}`,
+    )
+    .join("\n\n");
+}
+
+const cacheKey = (request: SearchRequest) =>
+  JSON.stringify([request.query.toLowerCase(), request.from ?? "", request.to ?? ""]);
+
+export class PastConversationSearch {
+  private readonly cache = new Map<string, Promise<SearchResult[]>>();
+
+  constructor(private readonly backend: SearchBackend) {}
+
+  search(request: SearchRequest): Promise<SearchResult[]> {
+    const key = cacheKey(request);
+    let pending = this.cache.get(key);
+    if (!pending) {
+      pending = this.backend.search(request);
+      this.cache.set(key, pending);
+      pending.catch(() => this.cache.delete(key));
+    }
+    return pending;
+  }
+
+  readonly tool: AgentTool = {
+    definition,
+    filler: "Let me check.",
+    run: async (input) => {
+      const parsed = searchRequestSchema.safeParse(input);
+      if (!parsed.success) throw new Error("Invalid search input");
+      return formatResults(await this.search(parsed.data));
+    },
+  };
+}

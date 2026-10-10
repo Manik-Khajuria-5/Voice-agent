@@ -2,6 +2,7 @@ import { type AgentEvent, parseClientEvent } from "@voice-agent/shared";
 import type { RawData } from "ws";
 import type { BackendClient } from "./backend-client";
 import { ContextManager } from "./context-manager";
+import { PastConversationSearch } from "./past-search";
 import type { ReplyStream, Responder } from "./responder";
 import { PlaybackTracker } from "./speech/playback-tracker";
 import type { RecognizerFactory, SpeechRecognizer } from "./speech/recognizer";
@@ -53,6 +54,7 @@ export class Session {
   private readonly synthesizer: SpeechSynthesizer | null;
   private voiceMode = false;
   private stopHeartbeat: (() => void) | null = null;
+  private readonly pastSearch: PastConversationSearch;
 
   constructor(
     private readonly socket: SessionSocket,
@@ -62,6 +64,7 @@ export class Session {
     private readonly options: SessionOptions = {},
   ) {
     this.synthesizer = voice?.createSynthesizer() ?? null;
+    this.pastSearch = new PastConversationSearch(backend);
   }
 
   async start() {
@@ -139,7 +142,9 @@ export class Session {
   private async respond(context: ContextManager, preset?: ReplyStream) {
     const startedAt = new Date();
     const seq = context.reserveSeq();
-    const stream = preset ?? this.responder.reply(context.systemPrompt(), context.messages());
+    const stream =
+      preset ??
+      this.responder.reply(context.systemPrompt(), context.messages(), [this.pastSearch.tool]);
     const speech = this.voiceMode && this.synthesizer ? this.synthesizer.start() : null;
     const playback = new PlaybackTracker(this.synthesizer?.bytesPerSecond ?? 1);
     const chunker = new SentenceChunker();

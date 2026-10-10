@@ -1,4 +1,4 @@
-import type { ConversationContext, Turn } from "@voice-agent/shared";
+import type { ConversationContext, SearchRequest, SearchResult, Turn } from "@voice-agent/shared";
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -30,6 +30,12 @@ export class BackendClient {
   async getContext(): Promise<ConversationContext> {
     const response = await this.request("GET", "/api/internal/context");
     return (await response.json()) as ConversationContext;
+  }
+
+  async search(request: SearchRequest): Promise<SearchResult[]> {
+    const response = await this.request("POST", "/api/internal/search", request);
+    const body = (await response.json()) as { results: SearchResult[] };
+    return body.results;
   }
 
   saveTurn(turn: Turn): void {
