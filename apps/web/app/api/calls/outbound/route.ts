@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { ConversationLimitError, limitStatus } from "@/lib/limits";
 import { endConversation, startConversation } from "@/lib/orchestrator";
 import { createCall, publicUrl, streamTwiml } from "@/lib/twilio";
 
@@ -18,6 +19,9 @@ export async function POST() {
   try {
     started = await startConversation(session.user.id, "phone_out");
   } catch (error) {
+    if (error instanceof ConversationLimitError) {
+      return NextResponse.json({ error: error.reason }, { status: limitStatus[error.reason] });
+    }
     console.error("failed to start outbound conversation:", error);
     return NextResponse.json({ error: "agent_unavailable" }, { status: 503 });
   }

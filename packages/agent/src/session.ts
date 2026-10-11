@@ -54,6 +54,7 @@ export class Session {
   private readonly synthesizer: SpeechSynthesizer | null;
   private voiceMode = false;
   private stopHeartbeat: (() => void) | null = null;
+  private timeLimit: NodeJS.Timeout | null = null;
   private readonly pastSearch: PastConversationSearch;
 
   constructor(
@@ -71,6 +72,13 @@ export class Session {
     const conversation = await this.backend.getContext();
     this.context = new ContextManager(conversation);
     this.stopHeartbeat = this.backend.startHeartbeat();
+    if (conversation.maxDurationSec !== null) {
+      this.timeLimit = setTimeout(
+        () => this.enqueue(() => this.end("time_limit")),
+        Math.max(1, conversation.maxDurationSec) * 1000,
+      );
+      this.timeLimit.unref?.();
+    }
     this.socket.on("message", (data, isBinary) => {
       if (isBinary) {
         this.onAudio(toBuffer(data));
@@ -234,6 +242,7 @@ export class Session {
     if (this.ended) return;
     this.ended = true;
     this.stopHeartbeat?.();
+    if (this.timeLimit) clearTimeout(this.timeLimit);
     this.interrupt();
     this.recognizer?.close();
     this.synthesizer?.close();

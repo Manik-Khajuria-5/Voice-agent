@@ -1,5 +1,6 @@
 import { and, eq, schema } from "@voice-agent/db";
 import { db } from "@/lib/db";
+import { ConversationLimitError, limitMessage } from "@/lib/limits";
 import { startConversation } from "@/lib/orchestrator";
 import { readTwilioRequest, sayTwiml, streamTwiml, twimlResponse } from "@/lib/twilio";
 
@@ -27,6 +28,9 @@ export async function POST(request: Request) {
     });
     return twimlResponse(streamTwiml(started.streamUrl, started.token));
   } catch (error) {
+    if (error instanceof ConversationLimitError) {
+      return twimlResponse(sayTwiml(limitMessage[error.reason]));
+    }
     console.error("failed to start phone conversation:", error);
     return twimlResponse(
       sayTwiml("Sorry, the assistant is not available right now. Please try again later."),

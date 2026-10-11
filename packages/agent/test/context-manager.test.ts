@@ -6,6 +6,7 @@ const conversation: ConversationContext = {
   conversationId: "c1",
   user: { id: "u1", name: "Manik" },
   memories: ["Prefers short answers"],
+  maxDurationSec: null,
   recentSummaries: [
     {
       startedAt: "2026-12-05T09:00:00.000Z",

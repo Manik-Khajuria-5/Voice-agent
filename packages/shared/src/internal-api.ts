@@ -19,6 +19,7 @@ export type ConversationContext = {
   conversationId: string;
   user: { id: string; name: string };
   memories: string[];
+  maxDurationSec: number | null;
   recentSummaries: { startedAt: string; title: string | null; summary: string }[];
 };
 

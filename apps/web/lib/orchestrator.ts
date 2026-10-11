@@ -4,6 +4,7 @@ import { Sandbox } from "e2b";
 import { db } from "./db";
 import { agentTokenSecret } from "./internal-auth";
 import { emitConversationEnded } from "./jobs/client";
+import { assertCanStart } from "./limits";
 
 type Channel = (typeof schema.conversationChannel.enumValues)[number];
 
@@ -73,6 +74,7 @@ export async function startConversation(
   channel: Channel,
   details: { twilioCallSid?: string } = {},
 ) {
+  await assertCanStart(userId);
   const [conversation] = await db
     .insert(schema.conversations)
     .values({ userId, channel, twilioCallSid: details.twilioCallSid })

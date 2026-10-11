@@ -12,6 +12,7 @@ const conversation: ConversationContext = {
   conversationId: "c1",
   user: { id: "u1", name: "Manik" },
   memories: [],
+  maxDurationSec: null,
   recentSummaries: [],
 };
 

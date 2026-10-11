@@ -3,6 +3,7 @@ import type { ConversationContext } from "@voice-agent/shared";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { authenticateAgent, unauthorized } from "@/lib/internal-auth";
+import { remainingCallSeconds } from "@/lib/limits";
 
 const memoryLimit = 50;
 const summaryLimit = 3;
@@ -46,6 +47,7 @@ export async function GET(request: Request) {
     conversationId: claims.conversationId,
     user,
     memories: memories.map((memory) => memory.fact),
+    maxDurationSec: await remainingCallSeconds(claims.userId),
     recentSummaries: summaries.map((row) => ({
       startedAt: row.startedAt.toISOString(),
       title: row.title,
