@@ -35,3 +35,29 @@ describe("PastConversationSearch", () => {
     expect(formatResults([])).toBe("No matching past conversations were found.");
   });
 });
+
+describe("search prefetch", () => {
+  it("starts one search when a partial mentions the past", async () => {
+    const calls: SearchRequest[] = [];
+    const search = new PastConversationSearch({
+      search: async (request) => {
+        calls.push(request);
+        return [result];
+      },
+    });
+    search.prefetch("what was the");
+    search.prefetch("what was the book I mentioned");
+    search.prefetch("what was the book I mentioned last time");
+    expect(calls).toEqual([{ query: "what was the book I mentioned" }]);
+    expect(await search.takePrefetched()).toEqual([result]);
+    expect(await search.takePrefetched()).toEqual([]);
+  });
+
+  it("does not wait long for a slow search", async () => {
+    const search = new PastConversationSearch({
+      search: () => new Promise((resolve) => setTimeout(() => resolve([result]), 200)),
+    });
+    search.prefetch("do you remember my trip");
+    expect(await search.takePrefetched(10)).toEqual([]);
+  });
+});

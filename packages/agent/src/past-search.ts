@@ -35,11 +35,17 @@ export function formatResults(results: SearchResult[]): string {
     .join("\n\n");
 }
 
+const recallPattern =
+  /\b(remember|recall|last time|you said|i (told|mentioned|said)|we (talked|spoke|discussed)|did i (tell|mention|say))\b/i;
+
+export const mentionsPast = (text: string) => recallPattern.test(text);
+
 const cacheKey = (request: SearchRequest) =>
   JSON.stringify([request.query.toLowerCase(), request.from ?? "", request.to ?? ""]);
 
 export class PastConversationSearch {
   private readonly cache = new Map<string, Promise<SearchResult[]>>();
+  private prefetched: Promise<SearchResult[]> | null = null;
 
   constructor(private readonly backend: SearchBackend) {}
 
@@ -52,6 +58,25 @@ export class PastConversationSearch {
       pending.catch(() => this.cache.delete(key));
     }
     return pending;
+  }
+
+  prefetch(partialText: string) {
+    const query = partialText.trim().slice(0, 500);
+    if (this.prefetched || !query || !mentionsPast(query)) return;
+    this.prefetched = this.search({ query }).catch(() => []);
+  }
+
+  async takePrefetched(waitMs = 300): Promise<SearchResult[]> {
+    const pending = this.prefetched;
+    this.prefetched = null;
+    if (!pending) return [];
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<SearchResult[]>((resolve) => {
+      timer = setTimeout(() => resolve([]), waitMs);
+    });
+    const results = await Promise.race([pending, timeout]);
+    clearTimeout(timer);
+    return results;
   }
 
   readonly tool: AgentTool = {

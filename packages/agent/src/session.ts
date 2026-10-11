@@ -2,7 +2,7 @@ import { type AgentEvent, parseClientEvent } from "@voice-agent/shared";
 import type { RawData } from "ws";
 import type { BackendClient } from "./backend-client";
 import { ContextManager } from "./context-manager";
-import { PastConversationSearch } from "./past-search";
+import { formatResults, PastConversationSearch } from "./past-search";
 import type { ReplyStream, Responder } from "./responder";
 import { PlaybackTracker } from "./speech/playback-tracker";
 import type { RecognizerFactory, SpeechRecognizer } from "./speech/recognizer";
@@ -127,6 +127,7 @@ export class Session {
 
   private onPartial(text: string) {
     this.send({ type: "user_partial", text });
+    this.pastSearch.prefetch(text);
     if (this.active && text.split(/\s+/).length >= bargeInWords) this.interrupt();
   }
 
@@ -144,7 +145,9 @@ export class Session {
     const seq = context.reserveSeq();
     const stream =
       preset ??
-      this.responder.reply(context.systemPrompt(), context.messages(), [this.pastSearch.tool]);
+      this.responder.reply(await this.promptWithRecall(context), context.messages(), [
+        this.pastSearch.tool,
+      ]);
     const speech = this.voiceMode && this.synthesizer ? this.synthesizer.start() : null;
     const playback = new PlaybackTracker(this.synthesizer?.bytesPerSecond ?? 1);
     const chunker = new SentenceChunker();
@@ -200,6 +203,13 @@ export class Session {
     } finally {
       if (this.active === reply) this.active = null;
     }
+  }
+
+  private async promptWithRecall(context: ContextManager) {
+    const prompt = context.systemPrompt();
+    const recalled = await this.pastSearch.takePrefetched();
+    if (recalled.length === 0) return prompt;
+    return `${prompt}\n\nExcerpts from past conversations that may answer the user:\n${formatResults(recalled)}`;
   }
 
   private async finishSpeech(
