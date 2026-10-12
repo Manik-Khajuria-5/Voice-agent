@@ -128,3 +128,14 @@ export const messageChunks = pgTable(
     index("message_chunks_content_idx").using("gin", sql`to_tsvector('english', ${table.content})`),
   ],
 );
+
+export const warmSandboxes = pgTable(
+  "warm_sandboxes",
+  {
+    sandboxId: text().primaryKey(),
+    template: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    claimedAt: timestamp({ withTimezone: true }),
+  },
+  (table) => [index().on(table.claimedAt, table.createdAt)],
+);

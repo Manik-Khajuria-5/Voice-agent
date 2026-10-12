@@ -1,10 +1,12 @@
 import { and, eq, inArray, schema, sql } from "@voice-agent/db";
 import { signAgentToken } from "@voice-agent/shared";
 import { Sandbox } from "e2b";
+import { after } from "next/server";
 import { db } from "./db";
 import { agentTokenSecret } from "./internal-auth";
 import { emitConversationEnded } from "./jobs/client";
 import { assertCanStart } from "./limits";
+import { claimWarmSandbox, refillPool, sandboxTemplate } from "./sandbox-pool";
 import { platformUsageRows, recordUsage } from "./usage";
 
 type Channel = (typeof schema.conversationChannel.enumValues)[number];
@@ -54,19 +56,28 @@ async function waitForHealth(url: string) {
 }
 
 async function launchSandbox(conversationId: string, userId: string, token: string) {
-  const sandbox = await Sandbox.create(process.env.E2B_TEMPLATE || "voice-agent-dev", {
-    timeoutMs: sandboxTimeoutMs,
-    metadata: { conversationId, userId },
-    envs: sandboxEnvs(conversationId, userId, token),
-  });
+  const warm = await claimWarmSandbox();
+  const sandbox =
+    warm ??
+    (await Sandbox.create(sandboxTemplate(), {
+      timeoutMs: sandboxTimeoutMs,
+      metadata: { conversationId, userId },
+    }));
   try {
-    await sandbox.commands.run(`node ${agentPath}`, { background: true });
+    if (warm) await warm.setTimeout(sandboxTimeoutMs);
+    await sandbox.commands.run(`node ${agentPath}`, {
+      background: true,
+      envs: sandboxEnvs(conversationId, userId, token),
+    });
     const host = sandbox.getHost(agentPort);
     await waitForHealth(`https://${host}/health`);
     return { agentUrl: `wss://${host}`, sandboxId: sandbox.sandboxId };
   } catch (error) {
     await sandbox.kill().catch(() => {});
     throw error;
+  } finally {
+    if (warm)
+      after(() => refillPool().catch((cause) => console.error("pool refill failed:", cause)));
   }
 }
 

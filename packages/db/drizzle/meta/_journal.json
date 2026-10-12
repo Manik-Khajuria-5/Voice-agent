@@ -29,6 +29,13 @@
       "when": 1796707966496,
       "tag": "0003_rag_chunks",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796708393474,
+      "tag": "0004_warm_sandboxes",
+      "breakpoints": true
     }
   ]
 }
