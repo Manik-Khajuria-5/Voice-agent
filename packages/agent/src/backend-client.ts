@@ -1,4 +1,10 @@
-import type { ConversationContext, SearchRequest, SearchResult, Turn } from "@voice-agent/shared";
+import type {
+  ConversationContext,
+  SearchRequest,
+  SearchResult,
+  Turn,
+  UsageReport,
+} from "@voice-agent/shared";
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -49,9 +55,9 @@ export class BackendClient {
     while (this.draining) await this.draining;
   }
 
-  async end(reason: string): Promise<void> {
+  async end(reason: string, usage?: UsageReport): Promise<void> {
     await this.flush();
-    await this.withRetry(() => this.request("POST", "/api/internal/end", { reason }));
+    await this.withRetry(() => this.request("POST", "/api/internal/end", { reason, usage }));
   }
 
   startHeartbeat(intervalMs = 30_000): () => void {

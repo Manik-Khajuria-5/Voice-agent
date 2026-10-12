@@ -2,7 +2,9 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { ChatMessage } from "./context-manager";
 import type { AgentTool } from "./past-search";
 
-export type Reply = { text: string; interrupted: boolean };
+export type TokenUsage = { inputTokens: number; outputTokens: number };
+
+export type Reply = { text: string; interrupted: boolean; usage?: TokenUsage };
 
 export type ReplyStream = {
   onText: (handler: (delta: string) => void) => void;
@@ -11,6 +13,7 @@ export type ReplyStream = {
 };
 
 export interface Responder {
+  readonly model?: string;
   reply(system: string, messages: ChatMessage[], tools?: AgentTool[]): ReplyStream;
 }
 
@@ -20,7 +23,7 @@ const maxToolRounds = 3;
 export class ClaudeResponder implements Responder {
   constructor(
     private readonly client: Anthropic = new Anthropic(),
-    private readonly model: string = process.env.AGENT_MODEL ?? "claude-haiku-5-5",
+    readonly model: string = process.env.AGENT_MODEL ?? "claude-haiku-5-5",
   ) {}
 
   reply(system: string, messages: ChatMessage[], tools: AgentTool[] = []): ReplyStream {
@@ -28,6 +31,7 @@ export class ClaudeResponder implements Responder {
     let text = "";
     let aborted = false;
     let current: { abort: () => void } | null = null;
+    const usage: TokenUsage = { inputTokens: 0, outputTokens: 0 };
     const emit = (delta: string) => {
       text += delta;
       for (const handler of handlers) handler(delta);
@@ -56,28 +60,33 @@ export class ClaudeResponder implements Responder {
           );
         });
         const message = await stream.finalMessage();
+        usage.inputTokens +=
+          message.usage.input_tokens +
+          (message.usage.cache_creation_input_tokens ?? 0) +
+          (message.usage.cache_read_input_tokens ?? 0);
+        usage.outputTokens += message.usage.output_tokens;
         if (message.stop_reason === "refusal") {
           if (text.length === 0) emit(refusalReply);
-          return { text, interrupted: false };
+          return { text, interrupted: false, usage };
         }
         const calls = message.content.filter(
           (block): block is Anthropic.ToolUseBlock => block.type === "tool_use",
         );
         if (message.stop_reason !== "tool_use" || calls.length === 0) {
-          return { text, interrupted: false };
+          return { text, interrupted: false, usage };
         }
         const filler = tools.find((tool) => tool.definition.name === calls[0]?.name)?.filler;
         if (text.length === roundStart && filler) emit(text.length > 0 ? ` ${filler}` : filler);
         history.push({ role: "assistant", content: message.content });
         history.push({ role: "user", content: await runTools(tools, calls) });
-        if (aborted) return { text, interrupted: true };
+        if (aborted) return { text, interrupted: true, usage };
       }
-      return { text, interrupted: false };
+      return { text, interrupted: false, usage };
     };
 
     const done = run().catch((error: unknown): Reply => {
       if (aborted || error instanceof Anthropic.APIUserAbortError)
-        return { text, interrupted: true };
+        return { text, interrupted: true, usage };
       throw error;
     });
 

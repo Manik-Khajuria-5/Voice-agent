@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { channelLabel, formatDate, formatDuration } from "@/lib/format";
 import { getConversation } from "@/lib/history";
 import { requireSession } from "@/lib/session";
+import { conversationCost } from "@/lib/usage";
 import { isUuid } from "@/lib/uuid";
 
 export default async function TranscriptPage({ params }: { params: Promise<{ id: string }> }) {
@@ -12,6 +13,7 @@ export default async function TranscriptPage({ params }: { params: Promise<{ id:
   const found = await getConversation(user.id, id);
   if (!found) notFound();
   const { conversation, messages } = found;
+  const cost = await conversationCost(conversation.id);
 
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-6 px-6 py-12">
@@ -25,6 +27,7 @@ export default async function TranscriptPage({ params }: { params: Promise<{ id:
         <p className="text-sm text-zinc-500">
           {formatDate(conversation.startedAt)} · {channelLabel[conversation.channel]}
           {conversation.durationSec !== null && ` · ${formatDuration(conversation.durationSec)}`}
+          {cost !== null && ` · about $${cost.toFixed(3)}`}
         </p>
       </div>
       {conversation.summary && (

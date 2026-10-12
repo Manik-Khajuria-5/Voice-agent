@@ -1,4 +1,4 @@
-import { type AgentEvent, parseClientEvent } from "@voice-agent/shared";
+import { type AgentEvent, parseClientEvent, type UsageReport } from "@voice-agent/shared";
 import type { RawData } from "ws";
 import type { BackendClient } from "./backend-client";
 import { ContextManager } from "./context-manager";
@@ -11,6 +11,7 @@ import type { SpeechStream, SpeechSynthesizer } from "./speech/synthesizer";
 
 export type VoiceServices = {
   inputSampleRate: number;
+  inputBytesPerSample?: number;
   createRecognizer: RecognizerFactory;
   createSynthesizer: () => SpeechSynthesizer;
 };
@@ -55,6 +56,13 @@ export class Session {
   private voiceMode = false;
   private stopHeartbeat: (() => void) | null = null;
   private timeLimit: NodeJS.Timeout | null = null;
+  private audioBytesIn = 0;
+  private readonly usage: Omit<UsageReport, "sttSeconds"> = {
+    llmModel: "unknown",
+    llmInputTokens: 0,
+    llmOutputTokens: 0,
+    ttsCharacters: 0,
+  };
   private readonly pastSearch: PastConversationSearch;
 
   constructor(
@@ -130,6 +138,7 @@ export class Session {
       onUtterance: (text) => this.submitUserText(text),
       onError: (error) => console.error("speech recognition failed:", error),
     });
+    this.audioBytesIn += audio.length;
     this.recognizer.send(audio);
   }
 
@@ -173,7 +182,9 @@ export class Session {
     this.active = reply;
     stream.onText((delta) => {
       this.send({ type: "assistant_delta", seq, text: delta });
-      if (speech && !cancelled) for (const sentence of chunker.push(delta)) speech.push(sentence);
+      if (speech && !cancelled) {
+        for (const sentence of chunker.push(delta)) this.speak(speech, sentence);
+      }
     });
     speech?.onAudio((pcm) => {
       if (cancelled) return;
@@ -184,6 +195,11 @@ export class Session {
 
     try {
       const result = await stream.done;
+      if (result.usage) {
+        this.usage.llmModel = this.responder.model ?? "unknown";
+        this.usage.llmInputTokens += result.usage.inputTokens;
+        this.usage.llmOutputTokens += result.usage.outputTokens;
+      }
       let text = result.text;
       let interrupted = result.interrupted || cancelled;
       if (speech) {
@@ -213,6 +229,20 @@ export class Session {
     }
   }
 
+  private speak(speech: SpeechStream, text: string) {
+    this.usage.ttsCharacters += text.length;
+    speech.push(text);
+  }
+
+  private usageReport(): UsageReport {
+    const bytesPerSecond =
+      (this.voice?.inputSampleRate ?? 16000) * (this.voice?.inputBytesPerSample ?? 2);
+    return {
+      ...this.usage,
+      sttSeconds: Math.round((this.audioBytesIn / bytesPerSecond) * 10) / 10,
+    };
+  }
+
   private async promptWithRecall(context: ContextManager) {
     const prompt = context.systemPrompt();
     const recalled = await this.pastSearch.takePrefetched();
@@ -227,7 +257,7 @@ export class Session {
   ) {
     if (!isCancelled()) {
       const rest = chunker.flush();
-      if (rest) speech.push(rest);
+      if (rest) this.speak(speech, rest);
       speech.finish();
     }
     try {
@@ -247,7 +277,7 @@ export class Session {
     this.recognizer?.close();
     this.synthesizer?.close();
     try {
-      await this.backend.end(reason);
+      await this.backend.end(reason, this.usageReport());
     } catch (error) {
       console.error("failed to end conversation:", error);
     }

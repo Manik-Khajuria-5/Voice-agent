@@ -18,6 +18,7 @@ function voiceServices(transport: Transport): VoiceServices | undefined {
   const inputSampleRate = phone ? phoneSampleRate : webSampleRate;
   return {
     inputSampleRate,
+    inputBytesPerSample: phone ? 1 : 2,
     createRecognizer: createDeepgramRecognizer({
       apiKey: voiceConfig.deepgramApiKey,
       model: voiceConfig.deepgramModel,

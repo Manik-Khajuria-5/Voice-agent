@@ -5,6 +5,7 @@ import { db } from "./db";
 import { agentTokenSecret } from "./internal-auth";
 import { emitConversationEnded } from "./jobs/client";
 import { assertCanStart } from "./limits";
+import { platformUsageRows, recordUsage } from "./usage";
 
 type Channel = (typeof schema.conversationChannel.enumValues)[number];
 
@@ -132,8 +133,17 @@ export async function endConversation(conversationId: string, reason: string) {
         inArray(schema.conversations.status, ["starting", "active"]),
       ),
     )
-    .returning({ id: schema.conversations.id });
+    .returning({
+      durationSec: schema.conversations.durationSec,
+      channel: schema.conversations.channel,
+      sandboxId: schema.conversations.sandboxId,
+    });
 
   if (conversation.sandboxId) await killSandbox(conversation.sandboxId);
-  if (ended.length > 0) await emitConversationEnded(conversationId);
+  const [call] = ended;
+  if (!call) return;
+  await recordUsage(conversationId, platformUsageRows(call)).catch((error) =>
+    console.error(`failed to record usage for ${conversationId}:`, error),
+  );
+  await emitConversationEnded(conversationId);
 }

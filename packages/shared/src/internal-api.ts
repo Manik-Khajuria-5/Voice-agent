@@ -11,8 +11,19 @@ export const turnSchema = z.object({
 
 export type Turn = z.infer<typeof turnSchema>;
 
+export const usageReportSchema = z.object({
+  llmModel: z.string().min(1).max(100),
+  llmInputTokens: z.number().int().nonnegative(),
+  llmOutputTokens: z.number().int().nonnegative(),
+  sttSeconds: z.number().nonnegative(),
+  ttsCharacters: z.number().int().nonnegative(),
+});
+
+export type UsageReport = z.infer<typeof usageReportSchema>;
+
 export const endConversationSchema = z.object({
   reason: z.string().min(1).max(100),
+  usage: usageReportSchema.optional(),
 });
 
 export type ConversationContext = {
