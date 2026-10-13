@@ -1,0 +1,39 @@
+services:
+  web:
+    build:
+      context: .
+      target: web
+    env_file: .env
+    environment:
+      AGENT_WS_URL: ws://localhost:8080
+      INNGEST_DEV: "1"
+      INNGEST_BASE_URL: http://inngest:8288
+    ports:
+      - "3000:3000"
+    depends_on:
+      - agent
+      - inngest
+
+  agent:
+    build:
+      context: .
+      target: agent
+    env_file: .env
+    environment:
+      BACKEND_URL: http://web:3000
+    ports:
+      - "8080:8080"
+
+  inngest:
+    image: inngest/inngest:latest
+    command: inngest dev -u http://web:3000/api/inngest --no-discovery
+    ports:
+      - "8288:8288"
+
+  migrate:
+    build:
+      context: .
+      target: migrate
+    env_file: .env
+    profiles:
+      - tools
