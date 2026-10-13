@@ -6,12 +6,13 @@ const statusLabel = {
   idle: "Start talking",
   connecting: "Connecting…",
   live: "End conversation",
+  reconnecting: "Reconnecting…",
   ending: "Ending…",
 } as const;
 
 export function TalkPanel() {
   const { status, entries, partial, error, start, end } = useVoiceConversation();
-  const busy = status === "connecting" || status === "ending";
+  const busy = status === "connecting" || status === "ending" || status === "reconnecting";
 
   return (
     <div className="flex w-full flex-col items-center gap-8">
@@ -29,6 +30,9 @@ export function TalkPanel() {
       </button>
       {status === "live" && (
         <p className="text-sm text-zinc-400">Listening. Just start speaking.</p>
+      )}
+      {status === "reconnecting" && (
+        <p className="text-sm text-amber-400">Connection dropped. Trying to reconnect…</p>
       )}
       {error && <p className="text-sm text-red-400">{error}</p>}
       <ol className="flex w-full flex-col gap-3 text-left">

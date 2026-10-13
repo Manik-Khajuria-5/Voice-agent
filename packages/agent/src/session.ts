@@ -25,7 +25,10 @@ export interface SessionSocket {
   on(event: "close", listener: () => void): unknown;
 }
 
-export type SessionOptions = { greeting?: (name: string) => string };
+export type SessionOptions = {
+  greeting?: (name: string) => string;
+  reconnectGraceMs?: number;
+};
 
 type ActiveReply = { cancel: () => void };
 
@@ -64,9 +67,11 @@ export class Session {
     ttsCharacters: 0,
   };
   private readonly pastSearch: PastConversationSearch;
+  private reconnectTimer: NodeJS.Timeout | null = null;
+  private conversationId = "";
 
   constructor(
-    private readonly socket: SessionSocket,
+    private socket: SessionSocket,
     private readonly backend: BackendClient,
     private readonly responder: Responder,
     private readonly voice?: VoiceServices,
@@ -87,7 +92,38 @@ export class Session {
       );
       this.timeLimit.unref?.();
     }
-    this.socket.on("message", (data, isBinary) => {
+    this.conversationId = conversation.conversationId;
+    this.bind(this.socket);
+    this.sendReady();
+    const greeting = this.options.greeting?.(conversation.user.name);
+    if (greeting && this.synthesizer) {
+      this.voiceMode = true;
+      const context = this.context;
+      this.enqueue(() => this.respond(context, staticReply(greeting)));
+    }
+  }
+
+  get isEnded() {
+    return this.ended;
+  }
+
+  attach(socket: SessionSocket) {
+    if (this.ended) {
+      socket.close();
+      return;
+    }
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+    const previous = this.socket;
+    this.socket = socket;
+    if (previous.readyState === previous.OPEN) previous.close();
+    this.bind(socket);
+    this.sendReady();
+  }
+
+  private bind(socket: SessionSocket) {
+    socket.on("message", (data, isBinary) => {
+      if (socket !== this.socket) return;
       if (isBinary) {
         this.onAudio(toBuffer(data));
         return;
@@ -98,7 +134,23 @@ export class Session {
       else if (event.type === "end") this.enqueue(() => this.end("user_ended"));
       else this.submitUserText(event.text);
     });
-    this.socket.on("close", () => void this.end("client_disconnected"));
+    socket.on("close", () => {
+      if (socket === this.socket) this.onDisconnect();
+    });
+  }
+
+  private onDisconnect() {
+    const graceMs = this.options.reconnectGraceMs ?? 0;
+    if (graceMs <= 0 || this.ended) {
+      void this.end("client_disconnected");
+      return;
+    }
+    this.interrupt();
+    this.reconnectTimer = setTimeout(() => void this.end("client_disconnected"), graceMs);
+    this.reconnectTimer.unref?.();
+  }
+
+  private sendReady() {
     const audio =
       this.voice && this.synthesizer
         ? {
@@ -106,13 +158,7 @@ export class Session {
             outputSampleRate: this.synthesizer.sampleRate,
           }
         : null;
-    this.send({ type: "ready", conversationId: conversation.conversationId, audio });
-    const greeting = this.options.greeting?.(conversation.user.name);
-    if (greeting && this.synthesizer) {
-      this.voiceMode = true;
-      const context = this.context;
-      this.enqueue(() => this.respond(context, staticReply(greeting)));
-    }
+    this.send({ type: "ready", conversationId: this.conversationId, audio });
   }
 
   private enqueue(task: () => Promise<void>) {
@@ -273,6 +319,7 @@ export class Session {
     this.ended = true;
     this.stopHeartbeat?.();
     if (this.timeLimit) clearTimeout(this.timeLimit);
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.interrupt();
     this.recognizer?.close();
     this.synthesizer?.close();

@@ -41,15 +41,27 @@ const phoneGreeting = (name: string) =>
 if (!config.voice)
   console.warn("voice disabled: set DEEPGRAM_API_KEY, CARTESIA_API_KEY, CARTESIA_VOICE_ID");
 
-const server = createAgentServer(config, (socket, _claims, token, transport) => {
+const webReconnectGraceMs = 15_000;
+const sessions = new Map<string, Session>();
+
+const server = createAgentServer(config, (socket, claims, token, transport) => {
+  const existing = sessions.get(claims.conversationId);
+  if (existing && !existing.isEnded && transport === "web") {
+    existing.attach(socket);
+    return;
+  }
   const backend = new BackendClient({ baseUrl: config.backendUrl, token });
-  const options = transport === "twilio" ? { greeting: phoneGreeting } : {};
-  new Session(socket, backend, responder, voiceServices(transport), options)
-    .start()
-    .catch((error) => {
-      console.error("session failed to start:", error);
-      socket.close();
-    });
+  const options =
+    transport === "twilio"
+      ? { greeting: phoneGreeting }
+      : { reconnectGraceMs: webReconnectGraceMs };
+  const session = new Session(socket, backend, responder, voiceServices(transport), options);
+  sessions.set(claims.conversationId, session);
+  session.start().catch((error) => {
+    console.error("session failed to start:", error);
+    sessions.delete(claims.conversationId);
+    socket.close();
+  });
 });
 
 const port = await server.listen();
