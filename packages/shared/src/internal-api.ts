@@ -1,9 +1,9 @@
 import { z } from "zod";
 
 export const turnSchema = z.object({
-  seq: z.number().int().nonnegative(),
-  role: z.enum(["user", "assistant", "system"]),
-  content: z.string(),
+  seq: z.number().int().nonnegative().max(100_000),
+  role: z.enum(["user", "assistant"]),
+  content: z.string().max(20_000),
   interrupted: z.boolean().default(false),
   startedAt: z.iso.datetime(),
   endedAt: z.iso.datetime().nullable().default(null),
@@ -13,10 +13,10 @@ export type Turn = z.infer<typeof turnSchema>;
 
 export const usageReportSchema = z.object({
   llmModel: z.string().min(1).max(100),
-  llmInputTokens: z.number().int().nonnegative(),
-  llmOutputTokens: z.number().int().nonnegative(),
-  sttSeconds: z.number().nonnegative(),
-  ttsCharacters: z.number().int().nonnegative(),
+  llmInputTokens: z.number().int().nonnegative().max(50_000_000),
+  llmOutputTokens: z.number().int().nonnegative().max(5_000_000),
+  sttSeconds: z.number().nonnegative().max(7200),
+  ttsCharacters: z.number().int().nonnegative().max(2_000_000),
 });
 
 export type UsageReport = z.infer<typeof usageReportSchema>;

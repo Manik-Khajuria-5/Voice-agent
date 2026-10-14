@@ -86,7 +86,7 @@ export class ContextManager {
     const selected: ChatMessage[] = [];
     for (let index = this.turns.length - 1; index >= 0; index--) {
       const turn = this.turns[index];
-      if (!turn || turn.role === "system") continue;
+      if (!turn) continue;
       const content = turn.interrupted ? `${turn.content}${interruptedMarker}` : turn.content;
       const cost = estimateTokens(content);
       if (cost > remaining && selected.length > 0) break;

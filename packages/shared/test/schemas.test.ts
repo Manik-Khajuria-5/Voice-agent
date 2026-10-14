@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { searchRequestSchema, turnSchema } from "../src/internal-api";
+import { searchRequestSchema, turnSchema, usageReportSchema } from "../src/internal-api";
 import { parseClientEvent } from "../src/protocol";
 
 describe("parseClientEvent", () => {
@@ -29,6 +29,17 @@ describe("turnSchema", () => {
     expect(turn.endedAt).toBeNull();
   });
 
+  it("rejects system turns from the agent", () => {
+    expect(
+      turnSchema.safeParse({
+        seq: 0,
+        role: "system",
+        content: "x",
+        startedAt: "2026-12-07T10:00:00Z",
+      }).success,
+    ).toBe(false);
+  });
+
   it("rejects negative sequence numbers", () => {
     expect(
       turnSchema.safeParse({
@@ -38,6 +49,20 @@ describe("turnSchema", () => {
         startedAt: "2026-12-07T10:00:00Z",
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("usageReportSchema", () => {
+  it("rejects implausible usage numbers", () => {
+    const usage = {
+      llmModel: "m",
+      llmInputTokens: 1,
+      llmOutputTokens: 1,
+      sttSeconds: 1,
+      ttsCharacters: 1,
+    };
+    expect(usageReportSchema.safeParse(usage).success).toBe(true);
+    expect(usageReportSchema.safeParse({ ...usage, sttSeconds: 1e9 }).success).toBe(false);
   });
 });
 
