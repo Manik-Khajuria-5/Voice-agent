@@ -14,6 +14,7 @@
     "db:generate": "pnpm --filter @voice-agent/db generate",
     "db:migrate": "pnpm --filter @voice-agent/db migrate",
     "test": "pnpm -r test",
+    "ticket-key": "node scripts/ticket-key.mjs",
     "template:build": "pnpm --filter @voice-agent/agent template:build"
   },
   "devDependencies": {
