@@ -18,9 +18,16 @@ services:
     build:
       context: .
       target: agent
-    env_file: .env
     environment:
       BACKEND_URL: http://web:3000
+      AGENT_TOKEN_SECRET: ${AGENT_TOKEN_SECRET}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AGENT_MODEL: ${AGENT_MODEL:-}
+      DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
+      DEEPGRAM_MODEL: ${DEEPGRAM_MODEL:-}
+      CARTESIA_API_KEY: ${CARTESIA_API_KEY:-}
+      CARTESIA_VOICE_ID: ${CARTESIA_VOICE_ID:-}
+      CARTESIA_MODEL: ${CARTESIA_MODEL:-}
     ports:
       - "8080:8080"
 
