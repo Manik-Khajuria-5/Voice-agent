@@ -1,6 +1,8 @@
 export type AgentConfig = {
   port: number;
   backendUrl: string;
+  ticketVerifyKey: string;
+  allowedOrigins: string[];
   tokenSecret: string | undefined;
   sandboxSession: { token: string; conversationId: string; userId: string } | undefined;
   voice: VoiceConfig | undefined;
@@ -26,6 +28,15 @@ function loadVoiceConfig(env: NodeJS.ProcessEnv): VoiceConfig | undefined {
   };
 }
 
+function allowedOrigins(env: NodeJS.ProcessEnv): string[] {
+  const list = env.ALLOWED_ORIGINS || env.BETTER_AUTH_URL || "";
+  return list
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map((entry) => new URL(entry).origin);
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AgentConfig {
   const sandboxToken = env.AGENT_SESSION_TOKEN;
   const conversationId = env.CONVERSATION_ID;
@@ -40,10 +51,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AgentConfig {
       "Set AGENT_SESSION_TOKEN with CONVERSATION_ID and USER_ID, or AGENT_TOKEN_SECRET",
     );
   }
+  const ticketVerifyKey = env.TICKET_VERIFY_KEY;
+  if (!ticketVerifyKey) throw new Error("Set TICKET_VERIFY_KEY");
   return {
     port: Number(env.PORT ?? 8080),
     backendUrl: env.BACKEND_URL ?? "http://localhost:3000",
-    tokenSecret,
+    ticketVerifyKey,
+    allowedOrigins: allowedOrigins(env),
+    tokenSecret: sandboxSession ? undefined : tokenSecret,
     sandboxSession,
     voice: loadVoiceConfig(env),
   };

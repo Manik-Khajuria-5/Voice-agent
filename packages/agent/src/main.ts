@@ -44,22 +44,25 @@ if (!config.voice)
 const webReconnectGraceMs = 15_000;
 const sessions = new Map<string, Session>();
 
-const server = createAgentServer(config, (socket, claims, token, transport) => {
-  const existing = sessions.get(claims.conversationId);
+const server = createAgentServer(config, (socket, connection, transport) => {
+  const existing = sessions.get(connection.conversationId);
   if (existing && !existing.isEnded && transport === "web") {
     existing.attach(socket);
     return;
   }
-  const backend = new BackendClient({ baseUrl: config.backendUrl, token });
+  const backend = new BackendClient({
+    baseUrl: config.backendUrl,
+    token: connection.internalToken,
+  });
   const options =
     transport === "twilio"
       ? { greeting: phoneGreeting }
       : { reconnectGraceMs: webReconnectGraceMs };
   const session = new Session(socket, backend, responder, voiceServices(transport), options);
-  sessions.set(claims.conversationId, session);
+  sessions.set(connection.conversationId, session);
   session.start().catch((error) => {
     console.error("session failed to start:", error);
-    sessions.delete(claims.conversationId);
+    sessions.delete(connection.conversationId);
     socket.close();
   });
 });

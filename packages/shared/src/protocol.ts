@@ -8,6 +8,20 @@ export const clientEventSchema = z.discriminatedUnion("type", [
 
 export type ClientEvent = z.infer<typeof clientEventSchema>;
 
+export const authFrameSchema = z.object({
+  type: z.literal("auth"),
+  ticket: z.string().min(1).max(4096),
+});
+
+export function parseAuthFrame(raw: string): z.infer<typeof authFrameSchema> | null {
+  try {
+    const result = authFrameSchema.safeParse(JSON.parse(raw));
+    return result.success ? result.data : null;
+  } catch {
+    return null;
+  }
+}
+
 export type AudioFormat = { inputSampleRate: number; outputSampleRate: number };
 
 export type AgentEvent =

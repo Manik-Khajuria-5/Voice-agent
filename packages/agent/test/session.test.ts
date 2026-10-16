@@ -1,10 +1,10 @@
 import type { AgentEvent, ConversationContext, Turn } from "@voice-agent/shared";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import WebSocket from "ws";
 import { BackendClient } from "../src/backend-client";
 import type { ReplyStream, Responder } from "../src/responder";
 import { createAgentServer } from "../src/server";
 import { Session } from "../src/session";
+import { openAuthenticated, stubVerifier, testConfig } from "./support";
 
 const conversation: ConversationContext = {
   conversationId: "c1",
@@ -48,17 +48,11 @@ const saved: Turn[] = [];
 const ended: string[] = [];
 
 const server = createAgentServer(
-  {
-    port: 0,
-    backendUrl: "http://backend",
-    tokenSecret: undefined,
-    sandboxSession: { token: "tok", conversationId: "c1", userId: "u1" },
-    voice: undefined,
-  },
-  (socket, _claims, token) => {
+  testConfig,
+  (socket, connection) => {
     const backend = new BackendClient({
       baseUrl: "http://backend",
-      token,
+      token: connection.internalToken,
       fetchImpl: async (url, init) => {
         if (url.endsWith("/context")) return Response.json(conversation);
         if (url.endsWith("/turns")) saved.push(JSON.parse(String(init?.body)));
@@ -68,6 +62,7 @@ const server = createAgentServer(
     });
     void new Session(socket, backend, new SlowResponder()).start();
   },
+  { verifier: stubVerifier },
 );
 
 afterAll(() => server.close());
@@ -81,10 +76,9 @@ const listening = server.listen();
 
 async function connect() {
   const port = await listening;
-  const socket = new WebSocket(`ws://localhost:${port}/web?token=tok`);
+  const socket = await openAuthenticated(port);
   const events: AgentEvent[] = [];
   socket.on("message", (data) => events.push(JSON.parse(data.toString())));
-  await new Promise((resolve) => socket.once("open", resolve));
   return { socket, events };
 }
 

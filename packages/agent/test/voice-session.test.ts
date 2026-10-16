@@ -1,12 +1,12 @@
 import type { AgentEvent, ConversationContext, Turn } from "@voice-agent/shared";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import WebSocket from "ws";
 import { BackendClient } from "../src/backend-client";
 import type { ReplyStream, Responder } from "../src/responder";
 import { createAgentServer } from "../src/server";
 import { Session } from "../src/session";
 import type { RecognizerHandlers } from "../src/speech/recognizer";
 import type { SpeechStream, SpeechSynthesizer, WordTiming } from "../src/speech/synthesizer";
+import { openAuthenticated, stubVerifier, testConfig } from "./support";
 
 const conversation: ConversationContext = {
   conversationId: "c1",
@@ -73,17 +73,11 @@ const saved: Turn[] = [];
 let recognizer: RecognizerHandlers | null = null;
 
 const server = createAgentServer(
-  {
-    port: 0,
-    backendUrl: "http://backend",
-    tokenSecret: undefined,
-    sandboxSession: { token: "tok", conversationId: "c1", userId: "u1" },
-    voice: undefined,
-  },
-  (socket, _claims, token) => {
+  testConfig,
+  (socket, connection) => {
     const backend = new BackendClient({
       baseUrl: "http://backend",
-      token,
+      token: connection.internalToken,
       fetchImpl: async (url, init) => {
         if (url.endsWith("/context")) return Response.json(conversation);
         if (url.endsWith("/turns")) saved.push(JSON.parse(String(init?.body)));
@@ -100,6 +94,7 @@ const server = createAgentServer(
     };
     void new Session(socket, backend, instantResponder, voice).start();
   },
+  { verifier: stubVerifier },
 );
 
 afterAll(() => server.close());
@@ -115,14 +110,13 @@ const waitFor = async (check: () => boolean) => {
 };
 
 async function speakToAgent() {
-  const socket = new WebSocket(`ws://localhost:${await listening}/web?token=tok`);
+  const socket = await openAuthenticated(await listening);
   const events: AgentEvent[] = [];
   const audioFrames: Buffer[] = [];
   socket.on("message", (data, isBinary) => {
     if (isBinary) audioFrames.push(data as Buffer);
     else events.push(JSON.parse(data.toString()));
   });
-  await new Promise((resolve) => socket.once("open", resolve));
   await waitFor(() => events.some((event) => event.type === "ready"));
   socket.send(Buffer.alloc(640));
   await waitFor(() => recognizer !== null);
