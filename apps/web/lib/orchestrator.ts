@@ -6,6 +6,7 @@ import { db } from "./db";
 import { agentTokenSecret } from "./internal-auth";
 import { emitConversationEnded } from "./jobs/client";
 import { assertCanStart } from "./limits";
+import { agentBackendUrl, sandboxNetwork } from "./sandbox-network";
 import { claimWarmSandbox, refillPool, sandboxTemplate } from "./sandbox-pool";
 import { allowedOrigins, ticketVerifyJwk } from "./tickets";
 import { platformUsageRows, recordUsage } from "./usage";
@@ -36,8 +37,7 @@ function sandboxEnvs(conversationId: string, userId: string, token: string) {
     USER_ID: userId,
     TICKET_VERIFY_KEY: ticketVerifyJwk(),
     ALLOWED_ORIGINS: allowedOrigins(),
-    BACKEND_URL:
-      process.env.AGENT_BACKEND_URL || process.env.BETTER_AUTH_URL || "http://localhost:3000",
+    BACKEND_URL: agentBackendUrl(),
   };
   for (const name of forwardedEnv) {
     const value = process.env[name];
@@ -65,6 +65,7 @@ async function launchSandbox(conversationId: string, userId: string, token: stri
     (await Sandbox.create(sandboxTemplate(), {
       timeoutMs: sandboxTimeoutMs,
       metadata: { conversationId, userId },
+      network: sandboxNetwork(),
     }));
   try {
     if (warm) await warm.setTimeout(sandboxTimeoutMs);

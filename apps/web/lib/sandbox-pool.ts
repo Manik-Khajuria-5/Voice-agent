@@ -1,6 +1,7 @@
 import { and, eq, gt, inArray, isNull, lte, or, schema, sql } from "@voice-agent/db";
 import { Sandbox } from "e2b";
 import { db } from "./db";
+import { sandboxNetwork } from "./sandbox-network";
 
 const pool = schema.warmSandboxes;
 const idleTimeoutMs = 15 * 60 * 1000;
@@ -58,6 +59,7 @@ export async function refillPool() {
       const sandbox = await Sandbox.create(sandboxTemplate(), {
         timeoutMs: idleTimeoutMs,
         metadata: { pool: "warm" },
+        network: sandboxNetwork(),
       });
       await db.insert(pool).values({ sandboxId: sandbox.sandboxId, template: sandboxTemplate() });
     }),
