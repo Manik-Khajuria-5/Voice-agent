@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ConversationLimitError, limitStatus } from "@/lib/limits";
 import { endConversation, startConversation } from "@/lib/orchestrator";
+import { issueTicket } from "@/lib/tickets";
 import { createCall, publicUrl, streamTwiml } from "@/lib/twilio";
 
 export async function POST() {
@@ -29,7 +30,10 @@ export async function POST() {
   try {
     const callSid = await createCall({
       to: phoneNumber,
-      twiml: streamTwiml(started.streamUrl, started.token),
+      twiml: streamTwiml(
+        started.streamUrl,
+        await issueTicket(started.conversationId, session.user.id, "phone"),
+      ),
       statusCallback: publicUrl("/api/twilio/status"),
     });
     await db

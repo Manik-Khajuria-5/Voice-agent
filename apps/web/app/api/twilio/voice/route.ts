@@ -2,6 +2,7 @@ import { and, eq, schema } from "@voice-agent/db";
 import { db } from "@/lib/db";
 import { ConversationLimitError, limitMessage } from "@/lib/limits";
 import { startConversation } from "@/lib/orchestrator";
+import { issueTicket } from "@/lib/tickets";
 import { readTwilioRequest, sayTwiml, streamTwiml, twimlResponse } from "@/lib/twilio";
 
 export async function POST(request: Request) {
@@ -26,7 +27,8 @@ export async function POST(request: Request) {
     const started = await startConversation(caller.id, "phone_in", {
       twilioCallSid: params.CallSid,
     });
-    return twimlResponse(streamTwiml(started.streamUrl, started.token));
+    const ticket = await issueTicket(started.conversationId, caller.id, "phone");
+    return twimlResponse(streamTwiml(started.streamUrl, ticket));
   } catch (error) {
     if (error instanceof ConversationLimitError) {
       return twimlResponse(sayTwiml(limitMessage[error.reason]));

@@ -29,8 +29,8 @@ describe("Twilio webhooks", () => {
     expect(await readTwilioRequest(signedRequest(params, "bogus"))).toBeNull();
   });
 
-  it("escapes the stream token in TwiML", () => {
+  it("passes an escaped ticket as a stream parameter", () => {
     const twiml = streamTwiml("wss://agent.example.com/twilio", 'a"b<c');
-    expect(twiml).toContain('value="a&quot;b&lt;c"');
+    expect(twiml).toContain('<Parameter name="ticket" value="a&quot;b&lt;c"/>');
   });
 });

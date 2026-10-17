@@ -17,6 +17,7 @@ export type TranscriptEntry = {
 type Connection = {
   conversationId: string;
   wsUrl: string;
+  ticket: string | null;
   socket: WebSocket | null;
   player: AudioPlayer;
   microphone: Microphone | null;
@@ -35,6 +36,13 @@ const startErrors: Record<string, string> = {
 };
 
 const endUrl = (conversationId: string) => `/api/conversations/${conversationId}/end`;
+
+async function fetchTicket(conversationId: string): Promise<string> {
+  const response = await fetch(`/api/conversations/${conversationId}/ticket`, { method: "POST" });
+  if (!response.ok) throw new Error("The connection was lost. Please start a new conversation.");
+  const { ticket } = (await response.json()) as { ticket: string };
+  return ticket;
+}
 
 function notifyEnded(conversationId: string) {
   void fetch(endUrl(conversationId), { method: "POST", keepalive: true }).catch(() => {});
@@ -133,6 +141,9 @@ export function useVoiceConversation() {
       const socket = new WebSocket(active.wsUrl);
       socket.binaryType = "arraybuffer";
       active.socket = socket;
+      const ticket = active.ticket;
+      active.ticket = null;
+      socket.onopen = () => socket.send(JSON.stringify({ type: "auth", ticket }));
       socket.onmessage = (message) => {
         if (message.data instanceof ArrayBuffer) {
           if (active.audio) active.player.play(message.data, active.audio.outputSampleRate);
@@ -156,7 +167,17 @@ export function useVoiceConversation() {
         setStatus("reconnecting");
         setTimeout(
           () => {
-            if (connection.current === active && !active.closing) openSocket(active);
+            if (connection.current !== active || active.closing) return;
+            fetchTicket(active.conversationId)
+              .then((ticket) => {
+                if (connection.current !== active || active.closing) return;
+                active.ticket = ticket;
+                openSocket(active);
+              })
+              .catch((cause) => {
+                setError(describeFailure(cause));
+                void cleanUp();
+              });
           },
           1000 * 2 ** (active.attempts - 1),
         );
@@ -178,13 +199,15 @@ export function useVoiceConversation() {
         const body = (await response.json().catch(() => ({}))) as { error?: string };
         throw new Error(startErrors[body.error ?? ""] ?? "Could not start a conversation.");
       }
-      const { conversationId, wsUrl } = (await response.json()) as {
+      const { conversationId, wsUrl, ticket } = (await response.json()) as {
         conversationId: string;
         wsUrl: string;
+        ticket: string;
       };
       const active: Connection = {
         conversationId,
         wsUrl,
+        ticket,
         socket: null,
         player,
         microphone: null,

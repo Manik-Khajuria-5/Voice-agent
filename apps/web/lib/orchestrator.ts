@@ -7,6 +7,7 @@ import { agentTokenSecret } from "./internal-auth";
 import { emitConversationEnded } from "./jobs/client";
 import { assertCanStart } from "./limits";
 import { claimWarmSandbox, refillPool, sandboxTemplate } from "./sandbox-pool";
+import { allowedOrigins, ticketVerifyJwk } from "./tickets";
 import { platformUsageRows, recordUsage } from "./usage";
 
 type Channel = (typeof schema.conversationChannel.enumValues)[number];
@@ -33,6 +34,8 @@ function sandboxEnvs(conversationId: string, userId: string, token: string) {
     AGENT_SESSION_TOKEN: token,
     CONVERSATION_ID: conversationId,
     USER_ID: userId,
+    TICKET_VERIFY_KEY: ticketVerifyJwk(),
+    ALLOWED_ORIGINS: allowedOrigins(),
     BACKEND_URL:
       process.env.AGENT_BACKEND_URL || process.env.BETTER_AUTH_URL || "http://localhost:3000",
   };
@@ -103,8 +106,7 @@ export async function startConversation(
       .update(schema.conversations)
       .set({ status: "active", sandboxId, lastHeartbeatAt: new Date() })
       .where(eq(schema.conversations.id, conversationId));
-    const wsUrl = `${agentUrl}/web?token=${encodeURIComponent(token)}`;
-    return { conversationId, token, wsUrl, streamUrl: `${agentUrl}/twilio` };
+    return { conversationId, wsUrl: `${agentUrl}/web`, streamUrl: `${agentUrl}/twilio` };
   } catch (error) {
     await db
       .update(schema.conversations)

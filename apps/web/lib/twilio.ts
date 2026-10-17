@@ -32,8 +32,8 @@ const escapeXml = (value: string) =>
       ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[char] ?? char,
   );
 
-export function streamTwiml(streamUrl: string, token: string) {
-  return `<?xml version="1.0" encoding="UTF-8"?><Response><Connect><Stream url="${escapeXml(streamUrl)}"><Parameter name="token" value="${escapeXml(token)}"/></Stream></Connect></Response>`;
+export function streamTwiml(streamUrl: string, ticket: string) {
+  return `<?xml version="1.0" encoding="UTF-8"?><Response><Connect><Stream url="${escapeXml(streamUrl)}"><Parameter name="ticket" value="${escapeXml(ticket)}"/></Stream></Connect></Response>`;
 }
 
 export function sayTwiml(message: string) {
