@@ -6,7 +6,13 @@ import { db } from "./db";
 import { agentTokenSecret } from "./internal-auth";
 import { emitConversationEnded } from "./jobs/client";
 import { assertCanStart } from "./limits";
-import { agentBackendUrl, sandboxNetwork } from "./sandbox-network";
+import {
+  agentBackendUrl,
+  anthropicSecretName,
+  injectedKeyPlaceholder,
+  sandboxNetwork,
+  systemCaBundle,
+} from "./sandbox-network";
 import { claimWarmSandbox, refillPool, sandboxTemplate } from "./sandbox-pool";
 import { allowedOrigins, ticketVerifyJwk } from "./tickets";
 import { platformUsageRows, recordUsage } from "./usage";
@@ -42,6 +48,10 @@ function sandboxEnvs(conversationId: string, userId: string, token: string) {
   for (const name of forwardedEnv) {
     const value = process.env[name];
     if (value) envs[name] = value;
+  }
+  if (anthropicSecretName()) {
+    envs.ANTHROPIC_API_KEY = injectedKeyPlaceholder;
+    envs.NODE_EXTRA_CA_CERTS = systemCaBundle;
   }
   return envs;
 }

@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "node scripts/bundle.mjs",
+    "secret:anthropic": "tsx --env-file-if-exists=../../.env e2b/anthropic-secret.ts",
     "template:build": "node scripts/bundle.mjs && tsx --env-file-if-exists=../../.env e2b/build.ts"
   },
   "dependencies": {
