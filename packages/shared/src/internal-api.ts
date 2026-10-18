@@ -49,3 +49,7 @@ export type SearchResult = {
   content: string;
   score: number;
 };
+
+export type ProviderToken = { token: string; expiresAt: number };
+
+export type ProviderTokens = { deepgram: ProviderToken; cartesia: ProviderToken };
