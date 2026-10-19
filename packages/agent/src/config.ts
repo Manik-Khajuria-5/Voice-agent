@@ -9,20 +9,24 @@ export type AgentConfig = {
 };
 
 export type VoiceConfig = {
-  deepgramApiKey: string;
+  credentials: "env" | "backend";
+  deepgramApiKey: string | undefined;
   deepgramModel: string | undefined;
-  cartesiaApiKey: string;
+  cartesiaApiKey: string | undefined;
   cartesiaVoiceId: string;
   cartesiaModel: string | undefined;
 };
 
 function loadVoiceConfig(env: NodeJS.ProcessEnv): VoiceConfig | undefined {
   const { DEEPGRAM_API_KEY, CARTESIA_API_KEY, CARTESIA_VOICE_ID } = env;
-  if (!DEEPGRAM_API_KEY || !CARTESIA_API_KEY || !CARTESIA_VOICE_ID) return undefined;
+  if (!CARTESIA_VOICE_ID) return undefined;
+  const fromBackend = env.VOICE_PROVIDER_TOKENS === "1";
+  if (!fromBackend && (!DEEPGRAM_API_KEY || !CARTESIA_API_KEY)) return undefined;
   return {
-    deepgramApiKey: DEEPGRAM_API_KEY,
+    credentials: fromBackend ? "backend" : "env",
+    deepgramApiKey: fromBackend ? undefined : DEEPGRAM_API_KEY,
     deepgramModel: env.DEEPGRAM_MODEL,
-    cartesiaApiKey: CARTESIA_API_KEY,
+    cartesiaApiKey: fromBackend ? undefined : CARTESIA_API_KEY,
     cartesiaVoiceId: CARTESIA_VOICE_ID,
     cartesiaModel: env.CARTESIA_MODEL,
   };

@@ -1,4 +1,5 @@
 import WebSocket from "ws";
+import type { CredentialSource } from "./credentials";
 
 export type RecognizerHandlers = {
   onPartial: (text: string) => void;
@@ -56,7 +57,7 @@ export class TranscriptAssembler {
 }
 
 export type DeepgramOptions = {
-  apiKey: string;
+  credential?: CredentialSource;
   model?: string;
   sampleRate?: number;
   encoding?: "linear16" | "mulaw";
@@ -81,52 +82,66 @@ export function deepgramUrl(options: DeepgramOptions): string {
 }
 
 export function createDeepgramRecognizer(options: DeepgramOptions): RecognizerFactory {
+  const credential = options.credential;
+  if (!credential) throw new Error("Deepgram needs a credential");
   return (handlers) => {
-    const socket = new WebSocket(deepgramUrl(options), {
-      headers: { authorization: `Token ${options.apiKey}` },
-    });
     const assembler = new TranscriptAssembler(handlers);
     const pending: Buffer[] = [];
     let closed = false;
+    let socket: WebSocket | null = null;
 
     const keepAlive = setInterval(() => {
-      if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "KeepAlive" }));
+      if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "KeepAlive" }));
     }, keepAliveMs);
 
-    socket.on("open", () => {
-      for (const chunk of pending.splice(0)) socket.send(chunk);
-    });
-    socket.on("message", (data, isBinary) => {
-      if (isBinary) return;
-      try {
-        const message = JSON.parse(data.toString()) as DeepgramMessage;
-        if (message.type === "Error") {
-          handlers.onError(new Error(message.description ?? message.message ?? "Deepgram error"));
-          return;
+    const attach = (socket: WebSocket) => {
+      socket.on("open", () => {
+        for (const chunk of pending.splice(0)) socket.send(chunk);
+      });
+      socket.on("message", (data, isBinary) => {
+        if (isBinary) return;
+        try {
+          const message = JSON.parse(data.toString()) as DeepgramMessage;
+          if (message.type === "Error") {
+            handlers.onError(new Error(message.description ?? message.message ?? "Deepgram error"));
+            return;
+          }
+          assembler.handle(message);
+        } catch (error) {
+          handlers.onError(error as Error);
         }
-        assembler.handle(message);
-      } catch (error) {
-        handlers.onError(error as Error);
-      }
-    });
-    socket.on("error", (error) => handlers.onError(error));
-    socket.on("close", () => clearInterval(keepAlive));
+      });
+      socket.on("error", (error) => handlers.onError(error));
+      socket.on("close", () => clearInterval(keepAlive));
+    };
+
+    credential()
+      .then(({ kind, value }) => {
+        if (closed) return;
+        socket = new WebSocket(deepgramUrl(options), {
+          headers: { authorization: kind === "key" ? `Token ${value}` : `Bearer ${value}` },
+        });
+        attach(socket);
+      })
+      .catch((error: Error) => handlers.onError(error));
 
     return {
       send(audio) {
         if (closed) return;
-        if (socket.readyState === WebSocket.OPEN) socket.send(audio);
-        else if (socket.readyState === WebSocket.CONNECTING) pending.push(audio);
+        if (socket?.readyState === WebSocket.OPEN) socket.send(audio);
+        else if (!socket || socket.readyState === WebSocket.CONNECTING) pending.push(audio);
       },
       close() {
         if (closed) return;
         closed = true;
         clearInterval(keepAlive);
-        if (socket.readyState === WebSocket.OPEN) {
-          socket.send(JSON.stringify({ type: "CloseStream" }));
-          setTimeout(() => socket.close(), 500).unref();
+        const current = socket;
+        if (!current) return;
+        if (current.readyState === WebSocket.OPEN) {
+          current.send(JSON.stringify({ type: "CloseStream" }));
+          setTimeout(() => current.close(), 500).unref();
         } else {
-          socket.terminate();
+          current.terminate();
         }
       },
     };

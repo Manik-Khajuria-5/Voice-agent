@@ -43,7 +43,7 @@ describe("TranscriptAssembler", () => {
 
 describe("deepgramUrl", () => {
   it("requests interim results with endpointing", () => {
-    const url = new URL(deepgramUrl({ apiKey: "k", sampleRate: 8000, encoding: "mulaw" }));
+    const url = new URL(deepgramUrl({ sampleRate: 8000, encoding: "mulaw" }));
     expect(url.searchParams.get("sample_rate")).toBe("8000");
     expect(url.searchParams.get("encoding")).toBe("mulaw");
     expect(url.searchParams.get("interim_results")).toBe("true");

@@ -1,5 +1,6 @@
 import type {
   ConversationContext,
+  ProviderTokens,
   SearchRequest,
   SearchResult,
   Turn,
@@ -36,6 +37,13 @@ export class BackendClient {
   async getContext(): Promise<ConversationContext> {
     const response = await this.request("GET", "/api/internal/context");
     return (await response.json()) as ConversationContext;
+  }
+
+  async getProviderTokens(): Promise<ProviderTokens> {
+    const response = await this.withRetry(() =>
+      this.request("POST", "/api/internal/provider-tokens"),
+    );
+    return (await response.json()) as ProviderTokens;
   }
 
   async search(request: SearchRequest): Promise<SearchResult[]> {

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import WebSocket from "ws";
+import type { CredentialSource, ProviderCredential } from "./credentials";
 
 export type WordTiming = { word: string; start: number; end: number };
 
@@ -20,7 +21,7 @@ export interface SpeechSynthesizer {
 }
 
 export type CartesiaOptions = {
-  apiKey: string;
+  credential: CredentialSource;
   voiceId: string;
   model?: string;
   version?: string;
@@ -61,6 +62,7 @@ export class CartesiaSynthesizer implements SpeechSynthesizer {
   readonly sampleRate: number;
   readonly bytesPerSecond: number;
   private socket: WebSocket | null = null;
+  private connecting = false;
   private readonly outbox: string[] = [];
   private readonly contexts = new Map<string, ContextState>();
 
@@ -98,6 +100,7 @@ export class CartesiaSynthesizer implements SpeechSynthesizer {
   close() {
     for (const state of this.contexts.values()) state.resolve();
     this.contexts.clear();
+    this.outbox.length = 0;
     this.socket?.close();
     this.socket = null;
   }
@@ -122,18 +125,34 @@ export class CartesiaSynthesizer implements SpeechSynthesizer {
 
   private write(message: unknown) {
     const payload = JSON.stringify(message);
-    const socket = this.connect();
-    if (socket.readyState === WebSocket.OPEN) socket.send(payload);
-    else this.outbox.push(payload);
+    if (this.socket?.readyState === WebSocket.OPEN) {
+      this.socket.send(payload);
+      return;
+    }
+    this.outbox.push(payload);
+    this.connect();
   }
 
-  private connect(): WebSocket {
-    if (this.socket) return this.socket;
+  private connect() {
+    if (this.socket || this.connecting) return;
+    this.connecting = true;
+    this.options
+      .credential()
+      .then((credential) => this.open(credential))
+      .catch((error: Error) => this.failAll(error))
+      .finally(() => {
+        this.connecting = false;
+      });
+  }
+
+  private open({ kind, value }: ProviderCredential) {
     const version = this.options.version ?? "2026-08-14";
-    const socket = new WebSocket(
-      `wss://api.cartesia.ai/tts/websocket?cartesia_version=${encodeURIComponent(version)}`,
-      { headers: { "X-API-Key": this.options.apiKey, "Cartesia-Version": version } },
-    );
+    const url = new URL("wss://api.cartesia.ai/tts/websocket");
+    url.searchParams.set("cartesia_version", version);
+    if (kind === "token") url.searchParams.set("access_token", value);
+    const socket = new WebSocket(url, {
+      headers: { "Cartesia-Version": version, ...(kind === "key" ? { "X-API-Key": value } : {}) },
+    });
     socket.on("open", () => {
       for (const payload of this.outbox.splice(0)) socket.send(payload);
     });
@@ -144,7 +163,6 @@ export class CartesiaSynthesizer implements SpeechSynthesizer {
       this.failAll(new Error("Cartesia connection closed"));
     });
     this.socket = socket;
-    return socket;
   }
 
   private receive(raw: string) {
