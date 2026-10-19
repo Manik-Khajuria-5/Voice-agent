@@ -6,13 +6,7 @@ import { db } from "./db";
 import { agentTokenSecret } from "./internal-auth";
 import { emitConversationEnded } from "./jobs/client";
 import { assertCanStart } from "./limits";
-import {
-  agentBackendUrl,
-  anthropicSecretName,
-  injectedKeyPlaceholder,
-  sandboxNetwork,
-  systemCaBundle,
-} from "./sandbox-network";
+import { agentBackendUrl, agentProviderEnv, sandboxNetwork } from "./sandbox-network";
 import { claimWarmSandbox, refillPool, sandboxTemplate } from "./sandbox-pool";
 import { allowedOrigins, ticketVerifyJwk } from "./tickets";
 import { platformUsageRows, recordUsage } from "./usage";
@@ -23,15 +17,6 @@ const agentPort = 8080;
 const agentPath = "/app/agent.mjs";
 const sandboxTimeoutMs = 30 * 60 * 1000;
 const healthTimeoutMs = 20_000;
-const forwardedEnv = [
-  "ANTHROPIC_API_KEY",
-  "AGENT_MODEL",
-  "DEEPGRAM_API_KEY",
-  "DEEPGRAM_MODEL",
-  "CARTESIA_API_KEY",
-  "CARTESIA_VOICE_ID",
-  "CARTESIA_MODEL",
-] as const;
 
 export const isLocalAgent = () => process.env.AGENT_MODE === "local";
 
@@ -45,15 +30,7 @@ function sandboxEnvs(conversationId: string, userId: string, token: string) {
     ALLOWED_ORIGINS: allowedOrigins(),
     BACKEND_URL: agentBackendUrl(),
   };
-  for (const name of forwardedEnv) {
-    const value = process.env[name];
-    if (value) envs[name] = value;
-  }
-  if (anthropicSecretName()) {
-    envs.ANTHROPIC_API_KEY = injectedKeyPlaceholder;
-    envs.NODE_EXTRA_CA_CERTS = systemCaBundle;
-  }
-  return envs;
+  return { ...envs, ...agentProviderEnv() };
 }
 
 async function waitForHealth(url: string) {

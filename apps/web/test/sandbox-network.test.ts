@@ -1,6 +1,6 @@
 import { ALL_TRAFFIC, Secret } from "e2b";
 import { afterEach, describe, expect, it } from "vitest";
-import { sandboxNetwork } from "../lib/sandbox-network";
+import { agentProviderEnv, injectedKeyPlaceholder, sandboxNetwork } from "../lib/sandbox-network";
 
 const saved = { ...process.env };
 afterEach(() => {
@@ -33,5 +33,51 @@ describe("sandboxNetwork", () => {
     delete process.env.AGENT_BACKEND_URL;
     process.env.BETTER_AUTH_URL = "https://app.example.org";
     expect(sandboxNetwork().allowOut).toContain("app.example.org");
+  });
+});
+
+describe("agentProviderEnv", () => {
+  const full = {
+    DATABASE_URL: "postgres://secret",
+    AGENT_TOKEN_SECRET: "x".repeat(40),
+    TICKET_SIGNING_KEY: "{}",
+    E2B_API_KEY: "e2b",
+    ANTHROPIC_API_KEY: "sk-ant",
+    DEEPGRAM_API_KEY: "dg",
+    CARTESIA_API_KEY: "ca",
+    CARTESIA_VOICE_ID: "voice",
+  };
+
+  it("never forwards backend secrets", () => {
+    const env = agentProviderEnv(full);
+    for (const name of [
+      "DATABASE_URL",
+      "AGENT_TOKEN_SECRET",
+      "TICKET_SIGNING_KEY",
+      "E2B_API_KEY",
+    ]) {
+      expect(env).not.toHaveProperty(name);
+    }
+  });
+
+  it("forwards provider keys only when no safer mode is on", () => {
+    expect(agentProviderEnv(full)).toMatchObject({
+      ANTHROPIC_API_KEY: "sk-ant",
+      DEEPGRAM_API_KEY: "dg",
+      CARTESIA_API_KEY: "ca",
+    });
+  });
+
+  it("keeps every long-lived provider key out with secrets and provider tokens", () => {
+    const env = agentProviderEnv({
+      ...full,
+      E2B_ANTHROPIC_SECRET: "anthropic-api-key",
+      VOICE_PROVIDER_TOKENS: "1",
+    });
+    expect(env.ANTHROPIC_API_KEY).toBe(injectedKeyPlaceholder);
+    expect(env.VOICE_PROVIDER_TOKENS).toBe("1");
+    expect(env).not.toHaveProperty("DEEPGRAM_API_KEY");
+    expect(env).not.toHaveProperty("CARTESIA_API_KEY");
+    expect(JSON.stringify(env)).not.toMatch(/sk-ant|"dg"|"ca"/);
   });
 });

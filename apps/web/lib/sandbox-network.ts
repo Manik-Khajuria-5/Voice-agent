@@ -31,3 +31,29 @@ export function sandboxNetwork(): SandboxNetworkOpts {
       : {}),
   };
 }
+
+const forwardedSettings = ["AGENT_MODEL", "DEEPGRAM_MODEL", "CARTESIA_VOICE_ID", "CARTESIA_MODEL"];
+
+export function agentProviderEnv(
+  env: Record<string, string | undefined> = process.env,
+): Record<string, string> {
+  const result: Record<string, string> = {};
+  const copy = (name: string) => {
+    const value = env[name];
+    if (value) result[name] = value;
+  };
+  forwardedSettings.forEach(copy);
+  if (env.E2B_ANTHROPIC_SECRET) {
+    result.ANTHROPIC_API_KEY = injectedKeyPlaceholder;
+    result.NODE_EXTRA_CA_CERTS = systemCaBundle;
+  } else {
+    copy("ANTHROPIC_API_KEY");
+  }
+  if (env.VOICE_PROVIDER_TOKENS === "1") {
+    result.VOICE_PROVIDER_TOKENS = "1";
+  } else {
+    copy("DEEPGRAM_API_KEY");
+    copy("CARTESIA_API_KEY");
+  }
+  return result;
+}
