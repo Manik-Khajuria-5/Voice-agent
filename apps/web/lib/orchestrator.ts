@@ -6,7 +6,14 @@ import { db } from "./db";
 import { agentTokenSecret } from "./internal-auth";
 import { emitConversationEnded } from "./jobs/client";
 import { assertCanStart } from "./limits";
-import { agentBackendUrl, agentProviderEnv, sandboxNetwork } from "./sandbox-network";
+import {
+  agentBackendUrl,
+  agentProviderEnv,
+  sandboxIam,
+  sandboxNetwork,
+  workloadIdentityEnabled,
+  workloadPlaceholderToken,
+} from "./sandbox-network";
 import { claimWarmSandbox, refillPool, sandboxTemplate } from "./sandbox-pool";
 import { allowedOrigins, ticketVerifyJwk } from "./tickets";
 import { platformUsageRows, recordUsage } from "./usage";
@@ -23,7 +30,7 @@ export const isLocalAgent = () => process.env.AGENT_MODE === "local";
 function sandboxEnvs(conversationId: string, userId: string, token: string) {
   const envs: Record<string, string> = {
     PORT: String(agentPort),
-    AGENT_SESSION_TOKEN: token,
+    AGENT_SESSION_TOKEN: workloadIdentityEnabled() ? workloadPlaceholderToken : token,
     CONVERSATION_ID: conversationId,
     USER_ID: userId,
     TICKET_VERIFY_KEY: ticketVerifyJwk(),
@@ -53,6 +60,7 @@ async function launchSandbox(conversationId: string, userId: string, token: stri
       timeoutMs: sandboxTimeoutMs,
       metadata: { conversationId, userId },
       network: sandboxNetwork(),
+      iam: sandboxIam(),
     }));
   try {
     if (warm) await warm.setTimeout(sandboxTimeoutMs);

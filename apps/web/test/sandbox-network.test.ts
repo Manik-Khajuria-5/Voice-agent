@@ -1,6 +1,11 @@
-import { ALL_TRAFFIC, Secret } from "e2b";
+import { ALL_TRAFFIC, type SandboxNetworkRule, Secret } from "e2b";
 import { afterEach, describe, expect, it } from "vitest";
-import { agentProviderEnv, injectedKeyPlaceholder, sandboxNetwork } from "../lib/sandbox-network";
+import {
+  agentProviderEnv,
+  injectedKeyPlaceholder,
+  sandboxIam,
+  sandboxNetwork,
+} from "../lib/sandbox-network";
 
 const saved = { ...process.env };
 afterEach(() => {
@@ -22,6 +27,25 @@ describe("sandboxNetwork", () => {
     expect(rule["api.anthropic.com"]?.[0]?.transform).toEqual({
       headers: { Authorization: `Bearer ${Secret.fill("anthropic-api-key")}` },
     });
+  });
+
+  it("injects a workload identity token for the backend over https", () => {
+    process.env.E2B_WORKLOAD_IDENTITY = "1";
+    process.env.AGENT_BACKEND_URL = "https://voice.example.com";
+    const rules = sandboxNetwork().rules as Record<string, SandboxNetworkRule[]>;
+    const transform = rules["voice.example.com"]?.[0]?.transform;
+    expect(typeof transform).toBe("function");
+    const resolved = (transform as (ctx: unknown) => unknown)({
+      iam: { tokens: { backend: "PLACEHOLDER" } },
+    });
+    expect(resolved).toEqual({ headers: { Authorization: "Bearer PLACEHOLDER" } });
+    expect(sandboxIam()?.tokens?.backend).toMatchObject({ tokenType: "JWT-SVID" });
+  });
+
+  it("refuses workload identity with a plain http backend", () => {
+    process.env.E2B_WORKLOAD_IDENTITY = "1";
+    process.env.AGENT_BACKEND_URL = "http://voice.example.com";
+    expect(() => sandboxNetwork()).toThrow(/https/);
   });
 
   it("adds no rules without a secret", () => {
